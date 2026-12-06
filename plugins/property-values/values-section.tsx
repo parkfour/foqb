@@ -94,7 +94,7 @@ export const PropertyValuesSection: SlotComponent<"properties.sections"> = ({ co
           <h2 className="text-base font-semibold text-slate-900">Property values</h2>
           <p className="mt-1 text-xs text-slate-500">
             Each property side by side: what was paid moved with FHFA&rsquo;s house price index for the area (changes
-            quarterly){view.hasRentcastKey && ", RentCast's estimate from nearby sales (weekly)"}
+            quarterly){view.hasRentcastKey && ", RentCast's estimate from nearby sales (monthly)"}
             {view.showZillow && ", a Zillow estimate"}.
             {view.autoUpdate && ` Each property's estimated value is replaced weekly with the ${SOURCE_NAMES[view.source]}.`}
           </p>
