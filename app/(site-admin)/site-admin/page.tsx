@@ -134,7 +134,13 @@ export default async function SiteAdminPage() {
         {instancePlugins.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">FOQB_PLUGINS turns every plugin off.</p>
         ) : (
-          <form action={updatePluginSiteModes} className="mt-3 flex flex-col gap-3">
+          <form
+            // Remounted on what's saved: a form action is followed by a reset, which
+            // would put each select back on the mode it had when the page loaded.
+            key={JSON.stringify(siteSettings.pluginModes)}
+            action={updatePluginSiteModes}
+            className="mt-3 flex flex-col gap-3"
+          >
             {instancePlugins.map((p) => (
               <div key={p.manifest.id} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <label htmlFor={`mode_${p.manifest.id}`} className="text-sm text-slate-700">

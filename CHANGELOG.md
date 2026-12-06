@@ -17,6 +17,10 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   book that uses the same key (before, two books sharing a key could each
   spend the full limit, and RentCast billed the extra). An address RentCast
   has no value for isn't asked about again for a month.
+- **Saving a setting shows it straight away.** Turning a plugin on or off in
+  Site Admin, or changing a member's role, the book currency, or a choice in
+  the book's settings (tax form, A/R, A/P and sales tax accounts), saved but
+  went on showing the old choice until the page was reloaded.
 - **Security updates.** Next.js 16.4.6 (fixes for cache and response
   disclosure advisories) and DOMPurify 3.5.1, used when making PDFs (a
   sanitizer bypass).

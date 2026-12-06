@@ -362,7 +362,7 @@ export default async function SettingsPage({
                       />
                     )}
                     {isOwner ? (
-                      <form action={updateMemberRole} className="flex items-center gap-2">
+                      <form key={member.role} action={updateMemberRole} className="flex items-center gap-2">
                         <input type="hidden" name="id" value={member.id} />
                         {isGuardedOwner && (
                           <input
@@ -553,7 +553,7 @@ export default async function SettingsPage({
           imported; nothing is converted between books.
         </p>
         {isOwner && !bookHasEntries ? (
-          <form action={setOrganizationCurrency} className="flex items-center gap-2">
+          <form key={organization?.currency ?? "USD"} action={setOrganizationCurrency} className="flex items-center gap-2">
             <input type="hidden" name="organizationId" value={orgId} />
             <select
               name="currency"
@@ -584,7 +584,13 @@ export default async function SettingsPage({
         {!userCanWrite ? (
           <ReadOnlyNotice />
         ) : (
-        <form action={updateOrganizationSettings} className="flex flex-col gap-4">
+        <form
+          // Remounted on what's saved: a form action is followed by a reset, which
+          // would put each select back on what it showed when the page loaded.
+          key={JSON.stringify({ ...organization, logo_data_url: null })}
+          action={updateOrganizationSettings}
+          className="flex flex-col gap-4"
+        >
           <input type="hidden" name="organizationId" value={orgId} />
 
           <div className="flex flex-col gap-1">
