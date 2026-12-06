@@ -17,6 +17,9 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   book that uses the same key (before, two books sharing a key could each
   spend the full limit, and RentCast billed the extra). An address RentCast
   has no value for isn't asked about again for a month.
+- **Security updates.** Next.js 16.4.6 (fixes for cache and response
+  disclosure advisories) and DOMPurify 3.5.1, used when making PDFs (a
+  sanitizer bypass).
 
 ## 0.8.6 (pre-beta 3) — 2026-11-27
 
