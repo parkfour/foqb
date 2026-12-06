@@ -11,6 +11,12 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   post a correction by hand. It's now on Journal Entries for anyone who
   can edit the book, and a new entry shows in the list as soon as it's
   posted.
+- **RentCast's free lookups go further.** Property values now asks RentCast
+  about each property once a month instead of weekly, so its free 50 a month
+  cover about 40 properties instead of 9. The monthly limit now counts every
+  book that uses the same key (before, two books sharing a key could each
+  spend the full limit, and RentCast billed the extra). An address RentCast
+  has no value for isn't asked about again for a month.
 
 ## 0.8.6 (pre-beta 3) — 2026-11-27
 

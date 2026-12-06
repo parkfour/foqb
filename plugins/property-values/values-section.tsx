@@ -182,7 +182,7 @@ export const PropertyValuesSection: SlotComponent<"properties.sections"> = ({ co
         {view.refreshedAt && <p>Last valued {new Date(view.refreshedAt).toLocaleString()}.</p>}
         {view.rentcast && (
           <p>
-            RentCast lookups this month: {view.rentcast.used} of {view.rentcast.limit}.
+            RentCast lookups this month with this key, in every book that uses it: {view.rentcast.used} of {view.rentcast.limit}.
           </p>
         )}
         <p>

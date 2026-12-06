@@ -17,6 +17,8 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => null }));
 import { newRun, valueBook } from "@/plugins/property-values/server";
 
 const updates: { values: Record<string, unknown>; id: unknown }[] = [];
+// Other books' saved valuations, as the plugin_data table holds them.
+let otherBooks: { organization_id: string; value: unknown }[] = [];
 function admin(properties: unknown[], notes: unknown[]): SupabaseClient {
   const query = (data: unknown[]) => {
     const q = { eq: () => q, order: () => q, then: (r: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(r) };
@@ -24,7 +26,7 @@ function admin(properties: unknown[], notes: unknown[]): SupabaseClient {
   };
   return {
     from: (table: string) => ({
-      select: () => query(table === "properties" ? properties : notes),
+      select: () => query(table === "properties" ? properties : table === "plugin_data" ? otherBooks : notes),
       update: (values: Record<string, unknown>) => ({ eq: async (_c: string, id: unknown) => (updates.push({ values, id }), { error: null }) }),
     }),
   } as unknown as SupabaseClient;
@@ -50,6 +52,7 @@ describe("valuing a book", () => {
     store.clear();
     updates.length = 0;
     settings = {};
+    otherBooks = [];
     vi.mocked(fetcher).mockClear();
   });
 
@@ -85,7 +88,7 @@ describe("valuing a book", () => {
     expect(updates).toEqual([]);
   });
 
-  it("looks each property up on RentCast once a week, within the book's monthly limit", async () => {
+  it("looks each property up on RentCast once a month, within the monthly limit", async () => {
     store.set("rentcast-key", { encrypted: "enc:rc-key-0123456789abcdef" });
     settings = { autoUpdate: true, source: "rentcast", rentcastLimit: 1 };
     const second = { ...home, id: "p2", address_street: "2 Main St" };
@@ -100,10 +103,37 @@ describe("valuing a book", () => {
     expect(v.items["property:p1"].rentcast).toMatchObject({ value: 650000, low: 600000 });
     expect(v.items["property:p2"].rentcast).toBeNull();
 
-    // The limit's spent, and p1's estimate is less than a week old: no lookup.
+    // The limit's spent, and p1's estimate is less than a month old: no lookup.
     vi.mocked(fetcher).mockClear();
     await valueBook(admin([home, second], []), "org", newRun(fetcher));
     expect(rentcastCalls()).toBe(0);
     expect((store.get("valuations") as { items: Record<string, { rentcast: unknown }> }).items["property:p1"].rentcast).toMatchObject({ value: 650000 });
+  });
+
+  it("counts the lookups every book made with the same key against its limit", async () => {
+    store.set("rentcast-key", { encrypted: "enc:rc-key-0123456789abcdef" });
+    settings = { rentcastLimit: 3 };
+    const { rentcastKeyId } = await import("@/plugins/property-values/rentcast");
+    const month = new Date().toISOString().slice(0, 7);
+    otherBooks = [
+      { organization_id: "other", value: { rentcastKeyId: rentcastKeyId("rc-key-0123456789abcdef"), rentcastMonth: month, rentcastUsed: 2 } },
+      { organization_id: "third", value: { rentcastKeyId: "someone-elses", rentcastMonth: month, rentcastUsed: 9 } },
+    ];
+    const second = { ...home, id: "p2", address_street: "2 Main St" };
+    await valueBook(admin([home, second], []), "org", newRun(fetcher));
+    expect(rentcastCalls()).toBe(1);
+    expect(store.get("valuations")).toMatchObject({ rentcastUsed: 1, rentcastKeyUsed: 3 });
+  });
+
+  it("leaves an address RentCast has no value for alone for a month", async () => {
+    store.set("rentcast-key", { encrypted: "enc:rc-key-0123456789abcdef" });
+    const notFound = vi.fn(async () => new Response("{}", { status: 404 })) as unknown as typeof fetch;
+    await valueBook(admin([home], []), "org", newRun(notFound));
+    const v = store.get("valuations") as { rentcastUsed: number; items: Record<string, { rentcast: unknown; rentcastMissedAt?: string }> };
+    expect(v.rentcastUsed).toBe(1);
+    expect(v.items["property:p1"]).toMatchObject({ rentcast: null, rentcastMissedAt: expect.any(String) });
+
+    await valueBook(admin([home], []), "org", newRun(fetcher));
+    expect(rentcastCalls()).toBe(0);
   });
 });

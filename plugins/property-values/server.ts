@@ -8,7 +8,7 @@ import { getOrgEnabledPluginIds, getPluginSettings } from "@/lib/plugins/setting
 import { getPluginData, setPluginData } from "@/lib/plugins/data";
 import { decryptToken } from "@/lib/crypto/token-encryption";
 import { geocode, stateIn, valueByIndex, type Geo, type IndexValue, type SeriesCache } from "./fhfa";
-import { lookupRentcast, rentcastAddress } from "./rentcast";
+import { lookupRentcast, rentcastAddress, rentcastKeyId } from "./rentcast";
 
 // Zillow has no public API; unofficial ones are sold through RapidAPI and
 // others, each shaped a little differently. The instance names its own:
@@ -72,8 +72,10 @@ export const NOTE_BASES_KEY = "note-bases";
 export type ValueSource = "fhfa" | "rentcast" | "zillow";
 export const valueSource = (s: unknown): ValueSource => (s === "rentcast" || s === "zillow" ? s : "fhfa");
 export const DEFAULT_RENTCAST_LIMIT = 40;
-// A RentCast estimate is asked for again after this.
-const RENTCAST_EVERY_MS = 6.5 * 24 * 60 * 60 * 1000;
+// A RentCast estimate is asked for again after this, and an address it had
+// no value for is left alone as long: its estimates don't move week to week,
+// and monthly lets a free plan cover about 40 properties instead of 9.
+const RENTCAST_EVERY_MS = 29 * 24 * 60 * 60 * 1000;
 
 export interface PropertyValueSettings {
   autoUpdate?: boolean;
@@ -97,6 +99,8 @@ export interface Valuation {
   fhfa: IndexValue | null;
   rentcast: Estimate | null;
   zillow: Estimate | null;
+  // When RentCast last said it had no value for the address.
+  rentcastMissedAt?: string;
   checkedAt: string;
 }
 export interface Valuations {
@@ -104,6 +108,10 @@ export interface Valuations {
   // RentCast lookups this book made in the month (YYYY-MM).
   rentcastMonth?: string;
   rentcastUsed?: number;
+  // The key they were made with (rentcastKeyId), and what every book using
+  // it had spent this month as of this refresh.
+  rentcastKeyId?: string;
+  rentcastKeyUsed?: number;
   items: Record<string, Valuation>;
 }
 // A note's collateral, as valued when the loan was made, by note id.
@@ -177,7 +185,18 @@ async function targetsOf(admin: SupabaseClient, orgId: string): Promise<Target[]
   ];
 }
 
-const fresh = (e: Estimate | null | undefined, now: number) => !!e && now - Date.parse(e.asOf) < RENTCAST_EVERY_MS;
+const recent = (at: string | undefined, now: number) => !!at && now - Date.parse(at) < RENTCAST_EVERY_MS;
+
+// Lookups other books made this month with the same RentCast key.
+async function usedByOtherBooks(admin: SupabaseClient, orgId: string, keyId: string, month: string): Promise<number> {
+  const { data, error } = await admin.from("plugin_data").select("organization_id, value").eq("plugin_id", PLUGIN_ID).eq("key", VALUATIONS_KEY);
+  if (error) throw error;
+  return ((data ?? []) as { organization_id: string; value: Valuations | null }[]).reduce(
+    (n, { organization_id, value: v }) =>
+      organization_id !== orgId && v?.rentcastKeyId === keyId && v.rentcastMonth === month ? n + (v.rentcastUsed ?? 0) : n,
+    0,
+  );
+}
 
 // Values a book's properties and the collateral of its mortgage notes, from
 // each source it has set up, and, when the book asked, replaces each
@@ -193,7 +212,11 @@ export async function valueBook(admin: SupabaseClient, orgId: string, run: Run):
   const previous = await getPluginData<Valuations>(admin, orgId, PLUGIN_ID, VALUATIONS_KEY);
   const now = Date.now();
   const month = new Date(now).toISOString().slice(0, 7);
-  let rentcastUsed = previous?.rentcastMonth === month ? (previous.rentcastUsed ?? 0) : 0;
+  const keyId = rentcastKey ? rentcastKeyId(rentcastKey) : undefined;
+  // A new key starts its own count; one saved before keys were tracked is assumed the same.
+  const sameKey = !previous?.rentcastKeyId || previous.rentcastKeyId === keyId;
+  let rentcastUsed = previous?.rentcastMonth === month && sameKey ? (previous.rentcastUsed ?? 0) : 0;
+  const othersUsed = keyId ? await usedByOtherBooks(admin, orgId, keyId, month) : 0;
   const rentcastLimit = Number.isFinite(settings.rentcastLimit) && settings.rentcastLimit! >= 0 ? settings.rentcastLimit! : DEFAULT_RENTCAST_LIMIT;
 
   const items: Record<string, Valuation> = {};
@@ -207,12 +230,23 @@ export async function valueBook(admin: SupabaseClient, orgId: string, run: Run):
     const fhfa =
       fredKey && t.base && t.base > 0 && t.baseDate ? await valueByIndex(t.base, t.baseDate, geo, fredKey, run.series, run.fetcher) : null;
 
-    // Each lookup RentCast counts against the book's month; a week-old one is kept.
+    // Each lookup counts against the key's month, across books; a month-old one is kept.
     let rentcast = moved ? null : (old?.rentcast ?? null);
-    if (rentcastKey && t.rentcastAddress && !fresh(rentcast, now) && rentcastUsed < rentcastLimit) {
+    let rentcastMissedAt = moved ? undefined : old?.rentcastMissedAt;
+    if (
+      rentcastKey &&
+      t.rentcastAddress &&
+      !recent(rentcast?.asOf, now) &&
+      !recent(rentcastMissedAt, now) &&
+      othersUsed + rentcastUsed < rentcastLimit
+    ) {
       rentcastUsed++;
       const e = await lookupRentcast(t.rentcastAddress, rentcastKey, run.fetcher);
-      if (e) rentcast = { ...e, asOf: new Date(now).toISOString() };
+      if (e === "none") rentcastMissedAt = new Date(now).toISOString();
+      else if (e) {
+        rentcast = { ...e, asOf: new Date(now).toISOString() };
+        rentcastMissedAt = undefined;
+      }
     }
 
     let zestimate = moved ? null : (old?.zillow ?? null);
@@ -221,7 +255,15 @@ export async function valueBook(admin: SupabaseClient, orgId: string, run: Run):
       const value = await lookupValue(t.address, process.env, run.fetcher);
       if (value !== null) zestimate = { value, asOf: new Date(now).toISOString() };
     }
-    items[t.key] = { address: t.address, geo, fhfa, rentcast, zillow: zestimate, checkedAt: new Date(now).toISOString() };
+    items[t.key] = {
+      address: t.address,
+      geo,
+      fhfa,
+      rentcast,
+      zillow: zestimate,
+      ...(rentcastMissedAt ? { rentcastMissedAt } : {}),
+      checkedAt: new Date(now).toISOString(),
+    };
 
     if (!t.propertyId || settings.autoUpdate !== true) continue;
     const value = source === "rentcast" ? rentcast?.value : source === "zillow" ? zestimate?.value : fhfa?.value;
@@ -240,6 +282,7 @@ export async function valueBook(admin: SupabaseClient, orgId: string, run: Run):
     refreshedAt: new Date(now).toISOString(),
     rentcastMonth: month,
     rentcastUsed,
+    ...(keyId ? { rentcastKeyId: keyId, rentcastKeyUsed: othersUsed + rentcastUsed } : {}),
     items,
   } satisfies Valuations);
   return { updated, missed };

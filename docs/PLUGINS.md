@@ -533,7 +533,7 @@ Properties & Assets page, and the property securing each mortgage note,
 from up to three sources shown side by side, each with its date:
 
 - **House price index** (a free FRED key): changes quarterly; below.
-- **RentCast's estimate** (a RentCast key): from nearby sales, weekly; below.
+- **RentCast's estimate** (a RentCast key): from nearby sales, monthly; below.
 - **A Zillow estimate**, where the instance subscribes to a property-data
   API and the book turns on **Show Zillow estimates**; below.
 
@@ -590,11 +590,13 @@ property address, is sent to it.
 
 **It can cost money.** RentCast's free plan includes 50 lookups a month and
 charges for each one past that ($0.20 as of October 2026). So each property
-is looked up at most once a week (Refresh values doesn't look it up again
-sooner), and the book makes at most **RentCast lookups a month, at most**
-(40 unless changed) in a calendar month; the section shows how many are
-used. The limit is per book: a key used in more than one book adds up their
-lookups, so split the 50 between them.
+is looked up at most once a month (Refresh values doesn't look it up again
+sooner), an address RentCast has no value for isn't asked about again for a
+month, and lookups stop at **RentCast lookups a month, at most** (40 unless
+changed) in a calendar month. The count is the key's: books that share a key
+share it (FOQB keeps a fingerprint of the key, not the key, to tell), and
+the section shows how many that key has used. Each book still sets its own
+limit, so give books sharing a key the same one.
 
 ### Zillow
 

@@ -96,7 +96,7 @@ export async function getPropertyValuesView(organizationId: string): Promise<Val
     refreshedAt: valuations?.refreshedAt ?? null,
     rentcast: rentcastKey?.encrypted
       ? {
-          used: valuations?.rentcastMonth === month ? (valuations.rentcastUsed ?? 0) : 0,
+          used: valuations?.rentcastMonth === month ? (valuations.rentcastKeyUsed ?? valuations.rentcastUsed ?? 0) : 0,
           limit: Number.isFinite(settings.rentcastLimit) ? Number(settings.rentcastLimit) : DEFAULT_RENTCAST_LIMIT,
         }
       : null,
