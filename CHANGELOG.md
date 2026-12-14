@@ -3,7 +3,11 @@
 What changed in each release of FOQB, for the people using it. Upgrading a
 self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
-## Unreleased (next pre-beta)
+## 0.8.7 (pre-beta 4) — 2026-12-13
+
+The fourth pre-release of the 0.9 beta: a reworked dashboard and menu after
+two outside design reviews, household journal entries, RentCast lookups
+that last the month, and security updates.
 
 - **Household books can make a journal entry.** Since 0.7, Bank
   Transactions has hidden the entry form in a household book, expecting
