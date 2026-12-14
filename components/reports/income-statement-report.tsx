@@ -75,7 +75,7 @@ export async function IncomeStatementReport({
               <td className="px-5 py-2 text-right text-slate-700">{formatCurrency(revenue)}</td>
             </tr>
 
-            <tr>
+            <tr id="expenses" className="scroll-mt-4">
               <td colSpan={2} className="bg-slate-50 px-5 py-2 text-xs font-semibold uppercase text-slate-500">
                 Expenses
               </td>

@@ -21,11 +21,25 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
 /* Tailwind's reset zeroes every margin, which also removes the browser's
    `margin: auto` that centers a modal <dialog>; put it back. */
 dialog {
   margin: auto;
+}
+
+/* Consistent, high-contrast keyboard focus rings across interactive controls.
+   In the base layer so a component's own focus utilities still win. */
+@layer base {
+  a:focus-visible,
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid #0f172a;
+    outline-offset: 2px;
+  }
 }

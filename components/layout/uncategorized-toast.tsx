@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { countUncategorized } from "@/app/(dashboard)/transactions/actions";
 
@@ -26,10 +27,13 @@ function markSeen() {
 
 // Coming back after a while (a new visit, or this tab out of sight for half
 // an hour) with transactions waiting in the register: says how many.
-export function UncategorizedToast() {
+export function UncategorizedToast({ suppressOnDashboard = false }: { suppressOnDashboard?: boolean }) {
   const [count, setCount] = useState(0);
+  const pathname = usePathname();
+  const suppressed = suppressOnDashboard && pathname === "/";
 
   useEffect(() => {
+    if (suppressed) return;
     const check = () => {
       const away = Date.now() - lastSeen() >= AWAY_MS;
       markSeen();
@@ -43,16 +47,16 @@ export function UncategorizedToast() {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", markSeen);
     };
-  }, []);
+  }, [suppressed]);
 
-  if (count === 0) return null;
+  if (suppressed || count === 0) return null;
   return (
     <div
       role="status"
       className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-lg"
     >
-      <Link href="/register" onClick={() => setCount(0)} className="hover:underline">
-        {count === 1 ? "1 transaction is" : `${count} transactions are`} waiting to be categorized
+      <Link href="/transactions?status=unreconciled" onClick={() => setCount(0)} className="hover:underline">
+        {count === 1 ? "1 transaction needs" : `${count} transactions need`} review
       </Link>
       <button type="button" aria-label="Dismiss" onClick={() => setCount(0)} className="text-slate-400 hover:text-slate-700">
         <X className="h-4 w-4" />

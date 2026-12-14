@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { Sidebar } from "@/components/layout/sidebar";
+import { MobileNavProvider, useMobileNav } from "@/components/layout/mobile-nav-provider";
 
 const { usePathnameMock } = vi.hoisted(() => ({ usePathnameMock: vi.fn(() => "/") }));
 
@@ -56,8 +57,8 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /customers/i }));
 
-    expect(screen.getByRole("link", { name: "Add" })).toHaveAttribute("href", "/customers/new");
-    expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute("href", "/customers");
+    expect(screen.getByRole("link", { name: "All Customers" })).toHaveAttribute("href", "/customers");
+    expect(screen.getByRole("link", { name: "New Customer" })).toHaveAttribute("href", "/customers/new");
     expect(screen.getByRole("link", { name: "Invoice" })).toHaveAttribute(
       "href",
       "/customers/invoices/new",
@@ -81,9 +82,9 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /vendors/i }));
 
-    expect(screen.getByRole("link", { name: "Add" })).toHaveAttribute("href", "/vendors/new");
-    expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute("href", "/vendors");
-    expect(screen.getByRole("link", { name: "Enter Invoice" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "All Vendors" })).toHaveAttribute("href", "/vendors");
+    expect(screen.getByRole("link", { name: "New Vendor" })).toHaveAttribute("href", "/vendors/new");
+    expect(screen.getByRole("link", { name: "Enter Bill" })).toHaveAttribute(
       "href",
       "/vendors/bills/new",
     );
@@ -122,9 +123,27 @@ describe("Sidebar", () => {
     expect(inactiveLink.className).not.toContain("bg-slate-900");
   });
 
-  it("opens the mobile drawer when the menu button is clicked", () => {
+  it("links to the getting started guide", () => {
     usePathnameMock.mockReturnValue("/");
     render(<Sidebar />);
+    expect(screen.getByRole("link", { name: /getting started/i })).toHaveAttribute(
+      "href",
+      "https://github.com/parkfour/foqb/blob/main/docs/GETTING_STARTED.md",
+    );
+  });
+
+  it("opens the mobile drawer when the menu button is clicked", () => {
+    usePathnameMock.mockReturnValue("/");
+    // The header's menu button calls open(); this stands in for it.
+    function Opener() {
+      return <button type="button" onClick={useMobileNav().open}>Open navigation</button>;
+    }
+    render(
+      <MobileNavProvider>
+        <Opener />
+        <Sidebar />
+      </MobileNavProvider>,
+    );
 
     const aside = screen.getByRole("link", { name: "Dashboard" }).closest("aside");
     expect(aside?.className).toContain("-translate-x-full");
@@ -133,5 +152,9 @@ describe("Sidebar", () => {
 
     expect(aside?.className).toContain("translate-x-0");
     expect(aside?.className).not.toContain("-translate-x-full");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(aside?.className).toContain("-translate-x-full");
   });
 });

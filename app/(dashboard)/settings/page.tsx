@@ -230,7 +230,7 @@ export default async function SettingsPage({
 
       <ReconcileNagSetting nagOff={reconcileNagOff} />
 
-      <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+      <div id="bank-connections" className="scroll-mt-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="mb-3 text-sm font-semibold text-slate-900">Bank Connections</h2>
         {isOwner && (
           <form action={setBankLinking} className="mb-3 flex items-center gap-3">

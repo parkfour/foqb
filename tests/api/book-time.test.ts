@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addDays,
+  periodRange,
   changesOverlapping,
   formatTimestamp,
   isValidTimezone,
@@ -48,5 +49,21 @@ describe("book time", () => {
     expect(changesOverlapping([change], "2026-10-18", "2026-10-31")).toHaveLength(1);
     expect(changesOverlapping([change], "2026-10-19", "2026-10-31")).toHaveLength(0);
     expect(changesOverlapping([change], "2026-10-01", "2026-10-16")).toHaveLength(0);
+  });
+});
+
+describe("periodRange", () => {
+  it("covers this month, last month, the calendar quarter and the year", () => {
+    expect(periodRange("2026-12-13", "month")).toEqual({ start: "2026-12-01", end: "2026-12-13" });
+    expect(periodRange("2026-12-13", "last-month")).toEqual({ start: "2026-11-01", end: "2026-11-30" });
+    expect(periodRange("2026-12-13", "quarter")).toEqual({ start: "2026-10-01", end: "2026-12-13" });
+    expect(periodRange("2026-12-13", "year")).toEqual({ start: "2026-01-01", end: "2026-12-13" });
+  });
+
+  it("handles the edges of quarters and years", () => {
+    expect(periodRange("2026-03-31", "quarter")).toEqual({ start: "2026-01-01", end: "2026-03-31" });
+    expect(periodRange("2026-04-01", "quarter")).toEqual({ start: "2026-04-01", end: "2026-04-01" });
+    expect(periodRange("2026-01-05", "last-month")).toEqual({ start: "2025-12-01", end: "2025-12-31" });
+    expect(periodRange("2024-03-02", "last-month")).toEqual({ start: "2024-02-01", end: "2024-02-29" });
   });
 });

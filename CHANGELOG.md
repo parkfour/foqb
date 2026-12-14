@@ -21,6 +21,56 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   Site Admin, or changing a member's role, the book currency, or a choice in
   the book's settings (tax form, A/R, A/P and sales tax accounts), saved but
   went on showing the old choice until the page was reloaded.
+- **A new business book starts with next steps.** Until anything is booked,
+  the dashboard shows how to get going (connect a bank, check the chart of
+  accounts, bring in older months) instead of a page of $0.00. Viewers see a
+  note that the book is still empty.
+- **Dashboard periods.** The cards can show this month, last month, this
+  quarter or this year.
+- **A clearer dashboard.** The first card is now called Total Assets, because
+  it adds up every asset account, not just cash. Each card says what period
+  it covers, a loss shows in red and in parentheses, and the Needs Review
+  card stands out when transactions are waiting. Transaction statuses read
+  "Needs review", "Matched" and "Ignored", each in its own color, and
+  amounts line up on the right. The year-over-year chart keeps one color for
+  income and one for expenses, says so when there's nothing to chart, and
+  switches between Graph and Table with two buttons. Its labels stay
+  readable on a phone. If the dashboard can't load your bank transactions,
+  it shows an error instead of an empty book.
+- **Easier on a phone.** The header no longer pushes Account and Log out off
+  the screen, and the menu button sits in the header instead of floating
+  over the page.
+- **Easier to find your way around.** The business menu is grouped (Daily,
+  Sales & Purchases, Books, Track, Reports & Admin). The Customers and
+  Vendors menus say "All Customers" and "New Customer" instead of "Edit" and
+  "Add", and "Enter Invoice" under Vendors is now "Enter Bill". The
+  "transactions waiting" reminder now opens the transactions that need
+  review.
+- **More dashboard polish.** The period choice says which cards it changes,
+  is a 2x2 grid on a phone, and a page that's loading shows a placeholder
+  instead of the old page. A line under it says when the bank feed last
+  synced and how far the books are reconciled. Recent Transactions has a
+  "View all" link, underlined names, short dates, and stacked rows on a
+  phone; Total Expenses opens the expenses part of the income statement. The
+  year-over-year chart uses round axis numbers, darker hatched bars for last
+  year, leaves last year out when it has nothing in it, and its table drops
+  empty months and ends with totals. Every negative amount on the dashboard
+  is in parentheses. The empty book's steps add "Create an invoice", and the
+  "waiting transactions" reminder no longer repeats the Needs Review card.
+- **Header and menu.** Switching books is a button that opens a list, so
+  moving through the choices no longer switches the book. The connection
+  badge shows only when you're offline. On a phone the menu closes with
+  Escape, returns to the menu button, and leaves the page behind it alone;
+  on a wide screen it stays in place as the page scrolls.
+- **A getting started guide.** "Getting started" at the bottom of the menu
+  opens a walk-through of the first day with a new book: connecting banks,
+  categorizing, reconciling, invoices and bills, and adding people.
+- **Accessibility.** A "Skip to main content" link, a page heading for
+  screen readers, and darker sidebar footer text. The app's text now uses
+  the Geist font it was meant to, instead of Arial. Keyboard focus shows a
+  clear outline everywhere, buttons are bigger on a phone, links that open a
+  new tab say so, the chart describes its totals to screen readers, and a
+  page that fails to load offers Try again.
 - **Security updates.** Next.js 16.4.6 (fixes for cache and response
   disclosure advisories) and DOMPurify 3.5.1, used when making PDFs (a
   sanitizer bypass).

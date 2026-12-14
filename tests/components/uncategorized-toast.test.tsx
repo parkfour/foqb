@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 
-const { countUncategorized } = vi.hoisted(() => ({ countUncategorized: vi.fn() }));
+const { countUncategorized, usePathnameMock } = vi.hoisted(() => ({
+  countUncategorized: vi.fn(),
+  usePathnameMock: vi.fn(() => "/reports"),
+}));
 vi.mock("@/app/(dashboard)/transactions/actions", () => ({ countUncategorized }));
+vi.mock("next/navigation", () => ({ usePathname: usePathnameMock }));
 
 import { UncategorizedToast } from "@/components/layout/uncategorized-toast";
 
@@ -14,6 +18,7 @@ function setVisibility(state: "visible" | "hidden") {
 beforeEach(() => {
   localStorage.clear();
   countUncategorized.mockResolvedValue(3);
+  usePathnameMock.mockReturnValue("/reports");
 });
 
 afterEach(() => {
@@ -25,7 +30,10 @@ afterEach(() => {
 describe("UncategorizedToast", () => {
   it("says how many are waiting on a first visit, and can be dismissed", async () => {
     render(<UncategorizedToast />);
-    expect(await screen.findByText("3 transactions are waiting to be categorized")).toHaveAttribute("href", "/register");
+    expect(await screen.findByText("3 transactions need review")).toHaveAttribute(
+      "href",
+      "/transactions?status=unreconciled",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
@@ -54,5 +62,13 @@ describe("UncategorizedToast", () => {
     setVisibility("visible");
     expect(countUncategorized).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("status")).toBeInTheDocument();
+  });
+
+  it("stays hidden on / when suppressed on the business dashboard", async () => {
+    usePathnameMock.mockReturnValue("/");
+    render(<UncategorizedToast suppressOnDashboard />);
+    await act(async () => {});
+    expect(countUncategorized).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });

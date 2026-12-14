@@ -6,3 +6,7 @@ export const UPSTREAM_SOURCE_CODE_URL: string | null = "https://github.com/parkf
 export function getSourceCodeUrl(): string | null {
   return process.env.SOURCE_CODE_URL || UPSTREAM_SOURCE_CODE_URL;
 }
+
+// The user guide, read on GitHub (docs/GETTING_STARTED.md in this repo).
+// Upstream's copy, so a fork without its own docs still gets one.
+export const GETTING_STARTED_URL = "https://github.com/parkfour/foqb/blob/main/docs/GETTING_STARTED.md";

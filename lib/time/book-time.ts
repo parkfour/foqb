@@ -71,3 +71,26 @@ export interface TimezoneChange {
 export function changesOverlapping(changes: TimezoneChange[], from: string, to: string): TimezoneChange[] {
   return changes.filter((c) => c.firstAffected <= to && c.lastAffected >= from);
 }
+
+export const DASHBOARD_PERIODS = {
+  month: "This month",
+  "last-month": "Last month",
+  quarter: "This quarter",
+  year: "This year",
+} as const;
+export type DashboardPeriod = keyof typeof DASHBOARD_PERIODS;
+
+// The dates a dashboard period covers, ending today (or, for last month,
+// on its last day). Calendar quarters and years: there's no fiscal year.
+export function periodRange(today: string, period: DashboardPeriod): { start: string; end: string } {
+  if (period === "last-month") {
+    const end = addDays(monthStart(today), -1);
+    return { start: monthStart(end), end };
+  }
+  if (period === "year") return { start: `${today.slice(0, 4)}-01-01`, end: today };
+  if (period === "quarter") {
+    const month = Math.floor((Number(today.slice(5, 7)) - 1) / 3) * 3 + 1;
+    return { start: `${today.slice(0, 4)}-${String(month).padStart(2, "0")}-01`, end: today };
+  }
+  return { start: monthStart(today), end: today };
+}
