@@ -14,7 +14,7 @@ things up to get a number, you can click through to what's in it.
 | A figure on Net Worth | What's in it: each account (its report) and property |
 | A category on Budget or Cash Flow | That category's account report for the month |
 | An account in the Chart of Accounts | Its account report |
-| A card on the business dashboard | The report it sums: Cash on Hand opens the Balance Sheet; Net Income and Total Expenses open the Profit & Loss for the month; Unreconciled Transactions opens Bank Transactions filtered to them |
+| A card on the business dashboard | The report it sums: Total Assets opens the Balance Sheet; Net Income opens the Profit & Loss for the chosen period (this month, last month, this quarter or this year), and Total Expenses opens it at the expenses; Needs Review opens Bank Transactions filtered to them |
 | A recent transaction on the dashboard | That transaction in the Register |
 | An invoice on the A/R Aging report | The invoice; the customer's name opens the customer |
 | A bill or vendor on the A/P Aging report | The vendor, with their bills |
