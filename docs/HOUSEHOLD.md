@@ -137,7 +137,32 @@ came in. **Make every category an envelope** turns on roll over for all of
 them, so each one carries its balance forward. The start-up assistant plugin can
 start a budget from your average spending ([PLUGINS.md](PLUGINS.md#start-up-assistant)).
 
+**Move money between envelopes** takes budgeted money from one category
+and gives it to another for the month, in one step (both change or
+neither); a category can't give more than it has budgeted.
+
+**Bills this month** (on the current month, and on Cash Flow) lists the
+expected bills (`expected_bills`) due this month: paid when the bank feed
+shows money out with the bill's words in the description, an amount in its
+range, within a week of the due date (from the bill's account, if it has
+one); expected, or "not seen yet" once the date has passed. Under it, the
+money in bank-linked asset accounts today less the bills still to pay is
+the projected month-end balance (income still to come isn't counted). A
+bill is made from a charge on Recurring Charges (`/subscriptions`) with
+**Expect this bill**: the merchant's words, its usual amount give or take
+a fifth, on its rhythm.
+
 ![September's budget: spending against plan, with two categories over](screenshots/household-budget.jpg)
+
+## Savings goals (`/piggy-banks`)
+
+Money set aside in an asset account for something: a car, an emergency
+fund, a holiday. A goal has an account, an optional target and date, and
+a history of money set aside and taken out; it can't hold less than
+nothing. Goals are earmarks only: nothing is posted, and the account's
+balance is unchanged. Each account shows its balance, what's set aside
+and what's free. Active goals and their progress also show on Net Worth
+and the Budget.
 
 ## Cash flow (`/cash-flow`)
 
@@ -185,6 +210,15 @@ the register instead.
 It's also where a household makes a manual journal entry (a correction,
 a move between two accounts with no bank feed): pick the accounts and
 amounts, and debits must equal credits.
+
+**Recurring Entries** (`/journal/recurring`) repeat one: weekly, every two
+weeks, twice a month (the first date and fifteen days on: the 1st and
+16th, or the 15th and 30th), monthly, quarterly or yearly, until an end
+date if it has one. A monthly entry on the 31st falls on the last day of
+shorter months. When it's due (in the book's time zone), the hourly job
+posts it, or leaves it as a draft to look over if it isn't set to post;
+"Generate now" does the next one straight away. A date is never posted
+twice.
 
 ## Between your books (`/between-books`)
 

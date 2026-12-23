@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
-import { getCurrentOrgId } from "@/lib/org/current";
 import { fetchIncomeStatement } from "@/lib/reports";
 import { bookToday } from "@/lib/org/book-clock";
 import { monthStart } from "@/lib/time/book-time";
@@ -10,6 +9,9 @@ import { getBookCurrency } from "@/lib/org/book-currency";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTags, tagParam } from "@/lib/tags";
 import { TagFilter } from "@/components/tags/tag-filter";
+import { BillsThisMonth } from "@/components/bills/bills-this-month";
+import { monthForecast } from "@/lib/bills/expected";
+import { canWrite, getCurrentOrgId, getCurrentUserRole } from "@/lib/org/current";
 
 export default async function CashFlowPage({ searchParams }: { searchParams: Promise<{ tag?: string }> }) {
   const orgId = await getCurrentOrgId();
@@ -28,7 +30,13 @@ export default async function CashFlowPage({ searchParams }: { searchParams: Pro
   const end = await bookToday(orgId);
   const start = monthStart(end);
 
-  const [params, tags] = await Promise.all([searchParams, fetchTags(await createClient(), orgId)]);
+  const supabase = await createClient();
+  const [params, tags, forecast, role] = await Promise.all([
+    searchParams,
+    fetchTags(supabase, orgId),
+    monthForecast(supabase, orgId, end),
+    getCurrentUserRole(orgId),
+  ]);
   const tag = tagParam(params.tag, tags);
   const statement = await fetchIncomeStatement(orgId, start, end, tag);
   const inflows = statement
@@ -65,6 +73,8 @@ export default async function CashFlowPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
       </div>
+
+      <BillsThisMonth forecast={forecast} format={formatCurrency} canWrite={canWrite(role)} />
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-6">
         <h3 className="text-sm font-semibold text-slate-900 mb-4">Cash Flow Categories (MTD)</h3>

@@ -1,12 +1,13 @@
 import { PageHeader } from "@/components/ui/page-header";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentOrgId } from "@/lib/org/current";
 import { bookToday } from "@/lib/org/book-clock";
 import { addDays } from "@/lib/time/book-time";
 import { formatMoney } from "@/lib/money";
 import { getBookCurrency } from "@/lib/org/book-currency";
 import { readAllRows } from "@/lib/supabase/read-all";
-import { detectRecurring, type FeedCharge } from "@/lib/subscriptions/detect";
+import { detectRecurring, merchantKey, type FeedCharge } from "@/lib/subscriptions/detect";
+import { canWrite, getCurrentOrgId, getCurrentUserRole } from "@/lib/org/current";
+import { PromoteBillButton } from "@/components/bills/promote-bill-button";
 
 const CADENCE_LABELS = { weekly: "Weekly", monthly: "Monthly", yearly: "Yearly" } as const;
 
@@ -25,7 +26,7 @@ export default async function SubscriptionsPage() {
   const today = await bookToday(orgId);
   const supabase = await createClient();
   // Thirteen months: enough to see a yearly renewal twice.
-  const [charges, currency] = await Promise.all([
+  const [charges, currency, role, { data: expected }] = await Promise.all([
     readAllRows<FeedCharge>((from, to) =>
       supabase
         .from("bank_transactions")
@@ -39,7 +40,11 @@ export default async function SubscriptionsPage() {
         .range(from, to),
     ),
     getBookCurrency(orgId),
+    getCurrentUserRole(orgId),
+    supabase.from("expected_bills").select("match_text").eq("organization_id", orgId),
   ]);
+  const userCanWrite = canWrite(role);
+  const expectedKeys = new Set(((expected ?? []) as { match_text: string }[]).map((b) => b.match_text));
   const found = detectRecurring(charges);
   // Still going: seen within one rhythm (and a bit) of today.
   const active = found.filter((r) => r.next >= addDays(today, -10));
@@ -58,12 +63,17 @@ export default async function SubscriptionsPage() {
             <th className="px-5 py-3 font-medium">Last</th>
             <th className="px-5 py-3 font-medium">Next</th>
             <th className="px-5 py-3 text-right font-medium">A year</th>
+            {userCanWrite && (
+              <th className="px-5 py-3 font-medium">
+                <span className="sr-only">Expected bill</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={6} className="px-5 py-6 text-center text-slate-500">
+              <td colSpan={userCanWrite ? 7 : 6} className="px-5 py-6 text-center text-slate-500">
                 {empty}
               </td>
             </tr>
@@ -81,6 +91,15 @@ export default async function SubscriptionsPage() {
                 <td className="px-5 py-3 text-slate-600">{r.last}</td>
                 <td className="px-5 py-3 text-slate-600">{r.next}</td>
                 <td className="px-5 py-3 text-right font-medium text-slate-900">{formatCurrency(r.perYear)}</td>
+                {userCanWrite && (
+                  <td className="px-5 py-3">
+                    {expectedKeys.has(merchantKey(r.merchant)) ? (
+                      <span className="text-xs text-emerald-700">Expected</span>
+                    ) : (
+                      <PromoteBillButton charge={{ merchant: r.merchant, cadence: r.cadence, typical: r.typical, next: r.next }} />
+                    )}
+                  </td>
+                )}
               </tr>
             ))
           )}

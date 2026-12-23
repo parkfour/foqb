@@ -9,6 +9,9 @@ import { YoyComparison, type MonthComparison } from "@/components/dashboard/yoy-
 import { EmptyBook } from "@/components/dashboard/empty-book";
 import { PeriodNav } from "@/components/dashboard/period-nav";
 import { PersonalWealthDashboard } from "@/components/dashboard/personal-wealth-dashboard";
+import { formatMoney } from "@/lib/money";
+import { SavingsGoalsCard } from "@/components/piggy-banks/savings-goals-card";
+import { fetchPiggyBanks } from "@/lib/piggy-banks";
 import { calculateHouseholdNetWorth, fetchNetWorthHistory, withTodaysPoint } from "@/lib/net-worth/engine";
 import { calculateUserBusinessEquity } from "@/lib/org/equity-rollup";
 import { exchangeRate } from "@/lib/plugins/server-loader";
@@ -124,10 +127,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ]);
     // Rates from the plugins this household runs (Settings → Plugins).
     const rateFor = (from: string, to: string) => exchangeRate(from, to, pluginIds);
-    const [netWorthData, history, businessEquityRollup] = await Promise.all([
+    const [netWorthData, history, businessEquityRollup, goals] = await Promise.all([
       calculateHouseholdNetWorth(orgId, today, supabase),
       fetchNetWorthHistory(orgId, today, supabase),
       user?.id ? calculateUserBusinessEquity(user.id, supabase, currency, rateFor) : Promise.resolve({ businesses: [], totalBusinessEquity: 0 }),
+      fetchPiggyBanks(supabase, orgId),
     ]);
 
     return (
@@ -150,6 +154,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           })),
         }}
       />
+      <div className="mt-6">
+        <SavingsGoalsCard goals={goals} format={(n) => formatMoney(n, currency)} />
+      </div>
       <div className="mt-6">{pluginSections}</div>
       </>
     );

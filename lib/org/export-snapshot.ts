@@ -35,6 +35,13 @@ const TABLES: { key: string; table: string; columns: string }[] = [
   { key: "journal_entry_tags", table: "journal_entry_tags", columns: "*" },
   { key: "rule_groups", table: "rule_groups", columns: "*" },
   { key: "rules", table: "rules", columns: "*, rule_triggers(*), rule_actions(*)" },
+  { key: "piggy_banks", table: "piggy_banks", columns: "*, piggy_bank_events(*)" },
+  {
+    key: "recurring_journal_entries",
+    table: "recurring_journal_entries",
+    columns: "*, recurring_journal_entry_lines(*)",
+  },
+  { key: "expected_bills", table: "expected_bills", columns: "*" },
   { key: "properties", table: "properties", columns: "*" },
   { key: "securities", table: "securities", columns: "*" },
   { key: "security_prices", table: "security_prices", columns: "*" },

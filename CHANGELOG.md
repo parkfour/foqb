@@ -21,6 +21,18 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   periods, payments and transfers alone). Your existing rules were carried
   over unchanged, each still winning at its first match; their priorities
   were renumbered 10, 20, 30… in the order they already ran.
+- **Savings goals.** Set money aside in a checking or savings account for
+  something (a car, an emergency fund) and watch it grow toward a target,
+  without moving any money in the books. Goals show on Net Worth and the
+  Budget.
+- **Recurring journal entries.** Rent, a paycheck's split or a monthly
+  transfer can post itself weekly, every two weeks, twice a month,
+  monthly, quarterly or yearly, or wait as a draft to look over.
+- **Bills this month.** Turn a charge on Recurring Charges into an
+  expected bill; the Budget and Cash Flow then show which bills are paid,
+  which are still to come, and where your bank accounts should end the
+  month.
+- **Move money between envelopes** on the Budget, in one step.
 
 ## 0.8.7 (pre-beta 4) — 2026-12-13
 

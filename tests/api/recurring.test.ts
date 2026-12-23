@@ -51,6 +51,7 @@ describe("generateDueRecurring", () => {
         recurring_invoices: { select: ok([template(nextDate)]), update: ok([{ id: "t1" }]) },
         recurring_invoice_lines: { select: ok([{ item_id: null, account_id: "a", description: "", quantity: 1, unit_price: 10 }]) },
         recurring_bills: { select: ok([]) },
+        recurring_journal_entries: { select: ok([]) },
       },
     });
     // Each claim moves the template a week on, as the database would.

@@ -6,6 +6,7 @@ import { createInvoice } from "@/lib/ar/create-invoice";
 import { createBill } from "@/lib/ar/create-bill";
 import { localDate } from "@/lib/time/book-time";
 import { instanceTimezone } from "@/lib/org/book-clock";
+import { nextOccurrence, type Frequency } from "@/lib/recurring/schedule";
 
 export type RecurrenceFrequency = "weekly" | "monthly" | "yearly";
 
@@ -153,6 +154,32 @@ export async function generateBillFromTemplate(
   return { id: result.id };
 }
 
+// A recurring journal entry's next date: posted (or left as a draft) and
+// the template moved on in one transaction (post_recurring_journal_entry),
+// so the job and "Generate now" can't both post it.
+export async function generateJournalEntryFromTemplate(
+  orgId: string,
+  templateId: string,
+  poster?: Poster,
+): Promise<Generated> {
+  const { supabase } = poster ?? (await signedInPoster());
+  const { data: template } = await supabase
+    .from("recurring_journal_entries")
+    .select("next_date, frequency, anchor_day")
+    .eq("id", templateId)
+    .eq("organization_id", orgId)
+    .maybeSingle();
+  if (!template) return { error: "Recurring entry not found" };
+  const t = template as { next_date: string; frequency: Frequency; anchor_day: number };
+  const { data, error } = await supabase.rpc("post_recurring_journal_entry", {
+    p_template_id: templateId,
+    p_date: t.next_date,
+    p_next: nextOccurrence(t.next_date, t.frequency, t.anchor_day),
+  });
+  if (error) return { error: error.message };
+  return { id: data as string };
+}
+
 // Most dates one template catches up in a run (a weekly template a year
 // behind is 52); the rest follow on the next run.
 const MAX_CATCH_UP = 60;
@@ -201,6 +228,26 @@ export async function generateDueRecurring(): Promise<{ generated: number; faile
         generated++;
         nextDate = computeNextDate(nextDate, t.frequency);
       }
+    }
+  }
+  const { data: entries, error } = await supabase
+    .from("recurring_journal_entries")
+    .select("id, organization_id, next_date, end_date, frequency, anchor_day, organizations!inner(timezone, suspended_at)")
+    .eq("is_active", true)
+    .is("organizations.suspended_at", null);
+  if (error) throw error;
+  for (const t of (entries ?? []) as unknown as (DueTemplate & { end_date: string | null; anchor_day: number })[]) {
+    const today = localDate(t.organizations?.timezone ?? instanceTimezone());
+    let nextDate = t.next_date;
+    for (let i = 0; i < MAX_CATCH_UP && nextDate <= today && (!t.end_date || nextDate <= t.end_date); i++) {
+      const result = await generateJournalEntryFromTemplate(t.organization_id, t.id, poster);
+      if ("error" in result) {
+        failed++;
+        console.error(`Recurring journal entry ${t.id} on ${nextDate} failed: ${result.error}`);
+        break;
+      }
+      generated++;
+      nextDate = nextOccurrence(nextDate, t.frequency as unknown as Frequency, t.anchor_day);
     }
   }
   return { generated, failed };
