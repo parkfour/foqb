@@ -75,6 +75,7 @@ Fill in `.env.local`:
 - `NEXT_PUBLIC_SUPABASE_URL`: Your Supabase API URL (e.g. `https://<ref>.supabase.co` or `http://localhost:54321` for `supabase start`).
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: The public anon/publishable key from Supabase Project Settings → API.
 - `SUPABASE_SERVICE_ROLE_KEY`: The private service role key from Project Settings → API (used by server actions for elevated operations like tenant provisioning).
+- `SUPABASE_JWT_SECRET`: *(Optional)* The legacy HS256 JWT secret from Project Settings → JWT Keys → Legacy JWT Secret (`supabase status` shows it locally). Turns on the public API ([API.md](API.md)).
 - `ENCRYPTION_KEY`: A 32-byte base64 encryption key for stored credentials:
   ```bash
   openssl rand -base64 32

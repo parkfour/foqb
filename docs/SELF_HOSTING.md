@@ -35,7 +35,8 @@ it at your fork, and set these environment variables (production target):
 `SUPABASE_SERVICE_ROLE_KEY`, `ENCRYPTION_KEY`, `CRON_SECRET`.
 
 **Optional, for the public API** (`/api/v1`, [API.md](API.md)):
-`SUPABASE_JWT_SECRET`, the project's HS256 JWT secret. Without it the API
+`SUPABASE_JWT_SECRET`, the project's legacy HS256 JWT secret (Supabase:
+Project Settings → JWT Keys → Legacy JWT Secret). Without it the API
 answers 503; the app is unaffected. The Docker setup passes it already.
 
 **Optional, for live bank sync**: `PLAID_CLIENT_ID`, `PLAID_SECRET`,

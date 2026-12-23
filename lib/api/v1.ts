@@ -28,7 +28,6 @@ export interface ApiContext {
 export const MAX_PAGE = 200;
 const DEFAULT_PAGE = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const IDEMPOTENCY_HOURS = 24;
 
 export const isUuid = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 
@@ -119,12 +118,6 @@ async function idempotent(
   if (key.length > 255) throw badRequest("Idempotency-Key is at most 255 characters");
   const admin = createAdminClient();
   const requestHash = createHash("sha256").update(`${req.method} ${req.nextUrl.pathname}\n${rawBody}`).digest("hex");
-  // Old keys go; a day is long enough for any retry.
-  await admin
-    .from("api_idempotency_keys")
-    .delete()
-    .lt("created_at", new Date(Date.now() - IDEMPOTENCY_HOURS * 3_600_000).toISOString());
-
   const { error: claimError } = await admin.from("api_idempotency_keys").insert({
     user_id: userId,
     key,

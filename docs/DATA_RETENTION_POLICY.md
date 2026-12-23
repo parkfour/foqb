@@ -40,7 +40,7 @@ Security Procedures.
 
 | Data | Retained | Disposal |
 |---|---|---|
-| Organization accounting records: chart of accounts, journal entries, invoices, bills, payments, customers, vendors, items, assets, reconciliations, categorization rules | While the organization exists | Permanently deleted when the organization is deleted (section 3) |
+| Organization accounting records: chart of accounts, journal entries, invoices, bills, payments, customers, vendors, items, assets, reconciliations, rules, tags, savings goals, recurring entries, expected bills | While the organization exists | Permanently deleted when the organization is deleted (section 3) |
 | Bank data from Plaid: transactions, account names and last-4 digits | Part of the organization's books. Kept while the organization exists, including after a bank is disconnected | Deleted with the organization |
 | Plaid access tokens (encrypted, AES-256-GCM) | While the bank connection is active | Invalidated at Plaid immediately when the user disconnects the bank or the organization is deleted (the Plaid Item is removed); the stored ciphertext is deleted with the organization |
 | Organization audit log | While the organization exists | Deleted with the organization |
@@ -49,6 +49,9 @@ Security Procedures.
 | Owner-created accounts that are never signed into | 7 days | Deleted automatically by a scheduled job |
 | Sign-up exemptions (the email address of an account a site administrator or owner is creating) | Until that account is created, normally under a second | Deleted as soon as the account is created or creation fails. Ignored after 10 minutes in any case |
 | Rate-limiting records (IP addresses and email addresses used as keys) | 24 hours | Deleted automatically by a scheduled job |
+| API tokens (only a hash of each token, its name, scopes and dates) | Until the user revokes one or it expires; revoked and expired tokens stay listed for the user | Deleted with the user's account |
+| API Idempotency-Keys (the key, the request's hash and the answer given) | 24 hours | Deleted automatically by a scheduled job, and with the user's account |
+| Cached exchange rates (public central-bank rates; no personal data) | Indefinitely | Shared by every book; not tied to anyone |
 | Record of a deleted organization: its name and deletion date only, no financial data | Indefinitely | Kept so former members can be told what happened to the organization |
 | Site-administrator action log: which administrator acted, which organization, and its former members' user IDs | Indefinitely | Kept for accountability |
 | Encrypted database backups | 14 nightly and 8 weekly copies | Older copies deleted automatically when each new backup is made. Any offsite copies follow the same schedule |

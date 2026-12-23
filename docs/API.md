@@ -8,9 +8,23 @@ accountants write, viewers read). It is described for tools at
 
 ## Turning it on
 
-The instance needs `SUPABASE_JWT_SECRET`, the project's HS256 JWT secret
-(Supabase: Project Settings → API → JWT secret; the Docker setup passes its
-own). Without it every `/api/v1` request answers `503 api_not_configured`.
+The instance needs `SUPABASE_JWT_SECRET`, the project's HS256 JWT secret.
+Without it every `/api/v1` request answers `503 api_not_configured`; the
+rest of the app is unaffected.
+
+- **Hosted Supabase:** Project Settings → **JWT Keys** → **Legacy JWT
+  Secret** (older dashboards: Project Settings → API → JWT Settings). Copy
+  it into the app's environment (Vercel: Project → Settings → Environment
+  Variables, Production) and redeploy. Only copy it; don't regenerate it,
+  which would replace the anon and service-role keys too.
+- **Self-hosted (Docker):** nothing to do: `docker/compose.yml` passes the
+  stack's own `JWT_SECRET`.
+
+The API signs each request's session with this secret, so the database has
+to still accept HS256 tokens signed with it. A project moved to Supabase's
+asymmetric JWT signing keys does as long as the legacy secret isn't
+revoked; once it is, API requests get 401 from the database. Treat the
+secret like the service-role key: it can sign a session for any user.
 
 ## Tokens
 

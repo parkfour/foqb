@@ -23,5 +23,11 @@ export async function cleanupRateLimits(): Promise<CleanupRateLimitsResult> {
     throw new Error(error.message);
   }
 
+  // The API's Idempotency-Keys are kept for the same day (lib/api/v1.ts).
+  const { error: keysError } = await admin.from("api_idempotency_keys").delete().lt("created_at", cutoff);
+  if (keysError) {
+    throw new Error(keysError.message);
+  }
+
   return { deleted: data?.length ?? 0 };
 }

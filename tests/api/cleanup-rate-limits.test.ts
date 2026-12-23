@@ -42,6 +42,7 @@ describe("GET /api/cron/cleanup-rate-limits", () => {
     const { client, tables } = createSupabaseMock({
       tables: {
         rate_limit_hits: { select: ok([{ key: "login:ip:1.2.3.4" }, { key: "signup:ip:5.6.7.8" }]) },
+        api_idempotency_keys: { delete: ok(null) },
       },
     });
     createAdminClientMock.mockReturnValue(client);
@@ -51,12 +52,13 @@ describe("GET /api/cron/cleanup-rate-limits", () => {
 
     expect(response.status).toBe(200);
     expect(tables.rate_limit_hits.delete).toHaveBeenCalled();
+    expect(tables.api_idempotency_keys.delete).toHaveBeenCalled();
     expect(body).toEqual({ deleted: 2 });
   });
 
   it("reports zero when nothing was stale", async () => {
     const { client } = createSupabaseMock({
-      tables: { rate_limit_hits: { select: ok([]) } },
+      tables: { rate_limit_hits: { select: ok([]) }, api_idempotency_keys: { delete: ok(null) } },
     });
     createAdminClientMock.mockReturnValue(client);
 
