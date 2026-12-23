@@ -7,3 +7,6 @@ export const RANGE_REPORTS: ReadonlySet<string> = new Set([
   "tax-line-items",
   "sales-tax",
 ]);
+
+// Reports that can be narrowed to the entries with one tag.
+export const TAG_REPORTS: ReadonlySet<string> = new Set(["income-statement", "general-ledger"]);

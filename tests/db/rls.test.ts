@@ -108,7 +108,7 @@ describe("row level security", () => {
     expect(rows.map((r) => r.user_id)).toEqual([userA]);
   });
 
-  it("scopes enrollments and categorization_rules to the caller's organization", async () => {
+  it("scopes enrollments and rule groups to the caller's organization", async () => {
     const orgA = await createOrg(client);
     const orgB = await createOrg(client);
     const user = await createUser(client);
@@ -123,23 +123,15 @@ describe("row level security", () => {
       [orgB],
     );
 
-    const accountA = await createAccount(client, orgA);
-    await client.query(
-      "insert into categorization_rules (organization_id, target_account_id, rule_name, match_type, match_text) values ($1, $2, 'Rule A', 'contains', 'X')",
-      [orgA, accountA],
-    );
-    const accountB = await createAccount(client, orgB);
-    await client.query(
-      "insert into categorization_rules (organization_id, target_account_id, rule_name, match_type, match_text) values ($1, $2, 'Rule B', 'contains', 'Y')",
-      [orgB, accountB],
-    );
+    await client.query("insert into rule_groups (organization_id, name) values ($1, 'Rule A')", [orgA]);
+    await client.query("insert into rule_groups (organization_id, name) values ($1, 'Rule B')", [orgB]);
 
     await asUser(client, user);
 
     const enrollments = await client.query("select external_item_id from enrollments");
     expect(enrollments.rows.map((r) => r.external_item_id)).toEqual(["enr_a"]);
 
-    const rules = await client.query("select rule_name from categorization_rules");
-    expect(rules.rows.map((r) => r.rule_name)).toEqual(["Rule A"]);
+    const rules = await client.query("select name from rule_groups");
+    expect(rules.rows.map((r) => r.name)).toEqual(["Rule A"]);
   });
 });

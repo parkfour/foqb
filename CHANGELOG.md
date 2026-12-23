@@ -3,6 +3,25 @@
 What changed in each release of FOQB, for the people using it. Upgrading a
 self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
+## Unreleased (0.9.0 beta)
+
+- **Tags.** Label journal entries with any number of tags ("Vacation 2026",
+  "Reimbursable", "Kitchen remodel") on the Register, Bank Transactions or
+  Journal Entries, manage them on the new Tags page, and narrow those pages,
+  the Income Statement, the General Ledger and Cash Flow to one tag. Tags
+  are in book backups.
+- **Rules with several conditions and actions.** Rules now sit in groups
+  that run by priority, and a rule can test the description, memo, amount,
+  money in or out, bank account, date, day of the month, currency or a tag,
+  all or any of them, negated or not. It can then categorize, set a class,
+  set or add to the memo, add or remove a tag, split by percentage or fixed
+  amounts, ignore, or book a transfer. **Test rule** previews what a rule
+  would change in the feed without changing it, and **Apply to past
+  transactions** runs rules over a date range or account (leaving locked
+  periods, payments and transfers alone). Your existing rules were carried
+  over unchanged, each still winning at its first match; their priorities
+  were renumbered 10, 20, 30… in the order they already ran.
+
 ## 0.8.7 (pre-beta 4) — 2026-12-13
 
 The fourth pre-release of the 0.9 beta: a reworked dashboard and menu after

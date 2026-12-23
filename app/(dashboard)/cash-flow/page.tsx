@@ -7,8 +7,11 @@ import { monthStart } from "@/lib/time/book-time";
 import { TimezoneChangeNotice } from "@/components/ui/timezone-change-notice";
 import { formatMoney } from "@/lib/money";
 import { getBookCurrency } from "@/lib/org/book-currency";
+import { createClient } from "@/lib/supabase/server";
+import { fetchTags, tagParam } from "@/lib/tags";
+import { TagFilter } from "@/components/tags/tag-filter";
 
-export default async function CashFlowPage() {
+export default async function CashFlowPage({ searchParams }: { searchParams: Promise<{ tag?: string }> }) {
   const orgId = await getCurrentOrgId();
   const currency = await getBookCurrency(orgId);
   const formatCurrency = (value: number) => formatMoney(value, currency);
@@ -25,7 +28,9 @@ export default async function CashFlowPage() {
   const end = await bookToday(orgId);
   const start = monthStart(end);
 
-  const statement = await fetchIncomeStatement(orgId, start, end);
+  const [params, tags] = await Promise.all([searchParams, fetchTags(await createClient(), orgId)]);
+  const tag = tagParam(params.tag, tags);
+  const statement = await fetchIncomeStatement(orgId, start, end, tag);
   const inflows = statement
     .filter((r) => r.type === "revenue")
     .reduce((sum, r) => sum + r.amount, 0);
@@ -41,6 +46,7 @@ export default async function CashFlowPage() {
         description="Month-to-date inflows, outflows, and net household savings."
       />
       <TimezoneChangeNotice from={start} to={end} />
+      <TagFilter tags={tags} selected={tag} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

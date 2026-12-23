@@ -9,6 +9,7 @@ vi.mock("@/lib/supabase/server", () => ({
     createSupabaseMock({
       tables: {
         journal_entries: { select: ok([]) },
+        tags: { select: ok([]) },
         accounts: { select: ok([{ id: "a1", account_number: "1205", name: "PCB home", currency: null }]) },
       },
     }).client,

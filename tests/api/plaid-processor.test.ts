@@ -15,6 +15,24 @@ vi.mock("@/lib/bank/foreign-rate", () => ({ importExchangeRate: importExchangeRa
 
 import { processBankTransactions, processRemovedTransactions } from "@/lib/plaid/processor";
 
+// One rule group whose one rule books "COFFEE" to the account given.
+function rulesTo(accountId: string) {
+  return {
+    select: ok([
+      {
+        id: "g-1", name: "G", priority: 10, is_active: true, stop_processing: false,
+        rules: [
+          {
+            id: "r-1", name: "Coffee", priority: 10, is_active: true, strict: true, stop_processing: true,
+            rule_triggers: [{ position: 0, field: "description", operator: "contains", value: "coffee", negate: false }],
+            rule_actions: [{ position: 0, action_type: "set_category", payload: { account_id: accountId } }],
+          },
+        ],
+      },
+    ]),
+  };
+}
+
 function tx(overrides: Partial<PlaidTransaction> = {}): PlaidTransaction {
   return {
     id: "txn_1",
@@ -148,7 +166,7 @@ describe("processBankTransactions", () => {
   it("records the transaction first as unreconciled, sign-flipped to the internal convention", async () => {
     const { client, tables } = createSupabaseMock({
       tables: { bank_transactions: { upsert: ok([{ id: "bt-1" }]) } },
-      rpcs: { match_bank_transaction: ok(null) },
+      
     });
     createAdminClientMock.mockReturnValue(client);
 
@@ -172,7 +190,7 @@ describe("processBankTransactions", () => {
     importExchangeRateMock.mockResolvedValue(0.00072);
     const { client, tables } = createSupabaseMock({
       tables: { bank_transactions: { upsert: ok([{ id: "bt-1" }]) } },
-      rpcs: { match_bank_transaction: ok(null) },
+      
     });
     createAdminClientMock.mockReturnValue(client);
 
@@ -187,27 +205,21 @@ describe("processBankTransactions", () => {
 
   it("posts a matched expense atomically (debit target, credit bank) and claims the bank transaction", async () => {
     const { client } = createSupabaseMock({
-      tables: { bank_transactions: { upsert: ok([{ id: "bt-1" }]) } },
-      rpcs: { match_bank_transaction: ok("expense-account-1"), post_journal_entry: ok("entry-1") },
+      tables: { bank_transactions: { upsert: ok([{ id: "bt-1" }]) }, rule_groups: rulesTo("expense-account-1") },
+      rpcs: { post_journal_entry: ok("entry-1") },
     });
     createAdminClientMock.mockReturnValue(client);
 
     // Positive Plaid amount = expense.
     await processBankTransactions("org-1", "bank-account-1", [tx({ amount: 42.5 })]);
 
-    expect(client.rpc).toHaveBeenCalledWith("match_bank_transaction", {
-      p_org_id: "org-1",
-      p_description: "COFFEE SHOP",
-      p_amount: -42.5,
-      p_bank_account_id: "bank-account-1",
-    });
     expect(client.rpc).toHaveBeenCalledWith("post_journal_entry", {
       p_org_id: "org-1",
       p_entry_date: "2026-01-15",
       p_memo: "COFFEE SHOP",
       p_lines: [
-        { account_id: "expense-account-1", debit: 42.5, credit: 0 },
-        { account_id: "bank-account-1", debit: 0, credit: 42.5 },
+        { account_id: "expense-account-1", debit: 42.5, credit: 0, description: "COFFEE SHOP", class_id: null },
+        { account_id: "bank-account-1", debit: 0, credit: 42.5, description: "COFFEE SHOP" },
       ],
       p_bank_transaction_id: "bt-1",
     });
@@ -215,8 +227,8 @@ describe("processBankTransactions", () => {
 
   it("posts matched income (debit bank, credit target)", async () => {
     const { client } = createSupabaseMock({
-      tables: { bank_transactions: { upsert: ok([{ id: "bt-2" }]) } },
-      rpcs: { match_bank_transaction: ok("revenue-account-1"), post_journal_entry: ok("entry-2") },
+      tables: { bank_transactions: { upsert: ok([{ id: "bt-2" }]) }, rule_groups: rulesTo("revenue-account-1") },
+      rpcs: { post_journal_entry: ok("entry-2") },
     });
     createAdminClientMock.mockReturnValue(client);
 
@@ -227,8 +239,8 @@ describe("processBankTransactions", () => {
       "post_journal_entry",
       expect.objectContaining({
         p_lines: [
-          { account_id: "bank-account-1", debit: 1500, credit: 0 },
-          { account_id: "revenue-account-1", debit: 0, credit: 1500 },
+          { account_id: "bank-account-1", debit: 1500, credit: 0, description: "COFFEE SHOP" },
+          { account_id: "revenue-account-1", debit: 0, credit: 1500, description: "COFFEE SHOP", class_id: null },
         ],
       }),
     );
@@ -236,8 +248,8 @@ describe("processBankTransactions", () => {
 
   it("leaves the transaction unreconciled (no partial entry) when posting fails", async () => {
     const { client, tables } = createSupabaseMock({
-      tables: { bank_transactions: { upsert: ok([{ id: "bt-3" }]) } },
-      rpcs: { match_bank_transaction: ok("expense-account-1"), post_journal_entry: fail("period locked") },
+      tables: { bank_transactions: { upsert: ok([{ id: "bt-3" }]) }, rule_groups: rulesTo("expense-account-1") },
+      rpcs: { post_journal_entry: fail("period locked") },
     });
     createAdminClientMock.mockReturnValue(client);
 
@@ -260,10 +272,9 @@ describe("processBankTransactions", () => {
     ).rejects.toThrow(/txn_5: connection reset/);
   });
 
-  it("leaves the transaction unreconciled when match_bank_transaction errors", async () => {
+  it("leaves the transaction unreconciled when the rules can't be read", async () => {
     const { client } = createSupabaseMock({
-      tables: { bank_transactions: { upsert: ok([{ id: "bt-4" }]) } },
-      rpcs: { match_bank_transaction: fail("function error") },
+      tables: { bank_transactions: { upsert: ok([{ id: "bt-4" }]) }, rule_groups: { select: fail("function error") } },
     });
     createAdminClientMock.mockReturnValue(client);
 

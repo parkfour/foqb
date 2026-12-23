@@ -20,6 +20,8 @@ import { createAccountQuickAction } from "@/app/(dashboard)/accounts/actions";
 import { useMoney } from "@/components/providers/book-currency-provider";
 import type { ClassOption } from "@/components/classes/class-select";
 import { formatMoney } from "@/lib/money";
+import { EntryTags } from "@/components/tags/entry-tags";
+import type { TagOption } from "@/lib/tags";
 
 export interface RegisterTransaction {
   id: string;
@@ -52,6 +54,8 @@ export interface RegisterTransaction {
   // The other side of a transfer between two linked accounts, when this
   // uncategorized row looks like one.
   transfer?: { account_id: string; account_name: string };
+  // Tags on its journal entry.
+  tag_ids?: string[];
 }
 
 type ActionResult = { success: boolean; error?: string };
@@ -73,6 +77,8 @@ export interface TransactionRegisterProps {
   accounts: RegisterAccount[];
   // The book's classes, for the split modal's lines.
   classes?: ClassOption[];
+  // The book's tags, for a booked row's entry.
+  tags?: TagOption[];
   canWrite?: boolean;
   // The account the page loaded in full; "all" when it loaded every account.
   account?: string;
@@ -127,6 +133,7 @@ export function TransactionRegister({
   transactions: initialTransactions,
   accounts: initialAccounts,
   classes = [],
+  tags = [],
   canWrite = true,
   account = "all",
   olderHref = null,
@@ -585,8 +592,19 @@ export function TransactionRegister({
                     <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
                       {tx.account_name}
                     </td>
-                    <td className="px-3 py-2 max-w-[200px] truncate" title={tx.name || ""}>
-                      {tx.name || "—"}
+                    <td className="px-3 py-2 max-w-[200px]">
+                      <span className="block truncate" title={tx.name || ""}>
+                        {tx.name || "—"}
+                      </span>
+                      {tx.journal_entry_id && !tx.ignored && (tags.length > 0 || canWrite) && (
+                        <EntryTags
+                          entryId={tx.journal_entry_id}
+                          tags={tags}
+                          selected={tx.tag_ids ?? []}
+                          canEdit={canWrite}
+                          label={tx.name || tx.date}
+                        />
+                      )}
                     </td>
                     <td className="px-3 py-2 min-w-[160px]">
                       {tx.is_split ? (

@@ -4,12 +4,13 @@ import { formatAccountLabel } from "@/lib/accounts/format";
 import { getUseAccountCodes } from "@/lib/org/current";
 import { formatMoney } from "@/lib/money";
 import { getBookCurrency } from "@/lib/org/book-currency";
+import type { TagOption } from "@/lib/tags";
 
-export async function GeneralLedgerReport({ orgId, start, end }: { orgId: string; start: string; end: string }) {
+export async function GeneralLedgerReport({ orgId, start, end, tag }: { orgId: string; start: string; end: string; tag?: TagOption }) {
   const currency = await getBookCurrency(orgId);
   const formatCurrency = (value: number) => formatMoney(value, currency);
   const [accounts, showAccountCodes] = await Promise.all([
-    fetchGeneralLedger(orgId, start, end),
+    fetchGeneralLedger(orgId, start, end, tag?.id),
     getUseAccountCodes(orgId),
   ]);
 
@@ -18,6 +19,7 @@ export async function GeneralLedgerReport({ orgId, start, end }: { orgId: string
       <div className="border-b border-slate-200 px-5 py-4">
         <h2 className="text-sm font-semibold text-slate-900">
           General Ledger: {start} to {end}
+          {tag && <span className="font-normal text-slate-600"> · entries tagged {tag.name}, without opening balances</span>}
         </h2>
       </div>
       <div className="overflow-x-auto">

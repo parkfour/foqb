@@ -41,12 +41,17 @@ describe("importStatement", () => {
       pay: await account("Wages", "revenue", "4000"),
     };
     // Rules book the sample rows, so a statement can reconcile.
-    for (const [text, target] of [["COFFEE", ids.coffee], ["PAYROLL", ids.pay]] as const) {
-      await client.query(
-        "insert into categorization_rules (organization_id, target_account_id, rule_name, match_type, match_text) values ($1, $2, $3, 'contains', $3)",
-        [orgId, target, text],
-      );
-    }
+    await client.query("select import_categorization_rules($1, $2::jsonb)", [
+      orgId,
+      JSON.stringify(
+        [["COFFEE", ids.coffee], ["PAYROLL", ids.pay]].map(([text, target]) => ({
+          target_account_id: target,
+          rule_name: text,
+          match_type: "contains",
+          match_text: text,
+        })),
+      ),
+    ]);
     return { userId, orgId, ...ids, supabase: restClientAs(userId) };
   }
 

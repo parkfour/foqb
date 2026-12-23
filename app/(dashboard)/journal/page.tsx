@@ -7,11 +7,14 @@ import { JournalEntryForm } from "@/components/transactions/journal-entry-form";
 import { voidJournalEntry } from "../transactions/actions";
 import { formatMoney } from "@/lib/money";
 import { getBookCurrency } from "@/lib/org/book-currency";
+import { entryTagIds, fetchTags, tagParam } from "@/lib/tags";
+import { EntryTags } from "@/components/tags/entry-tags";
+import { TagFilter } from "@/components/tags/tag-filter";
 
 const PER_PAGE = 50;
 
 interface JournalPageProps {
-  searchParams: Promise<{ q?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; tag?: string }>;
 }
 
 interface EntryRow {
@@ -21,6 +24,7 @@ interface EntryRow {
   status: string;
   journal_lines: { debit: number; accounts: { name: string } | null }[];
   bank_transactions: { id: string }[];
+  journal_entry_tags: { tag_id: string }[];
 }
 
 // Every journal entry, newest first, to find one the register doesn't show
@@ -45,6 +49,8 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
 
   const supabase = await createClient();
   const userCanWrite = canWrite(await getCurrentUserRole(orgId));
+  const tags = await fetchTags(supabase, orgId);
+  const tag = tagParam(params.tag, tags);
   const showEntryForm = userCanWrite && (await getWorkspaceType(orgId)) === "household";
   const [{ data: accountsData }, showAccountCodes, classes] = showEntryForm
     ? await Promise.all([
@@ -64,9 +70,12 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
   );
   let query = supabase
     .from("journal_entries")
-    .select("id, entry_date, memo, status, journal_lines(debit, accounts(name)), bank_transactions(id)")
+    .select(
+      `id, entry_date, memo, status, journal_lines(debit, accounts(name)), bank_transactions(id), journal_entry_tags(tag_id)${tag ? ", tagged:journal_entry_tags!inner(tag_id)" : ""}`,
+    )
     .eq("organization_id", orgId)
     .in("status", ["posted", "void"]);
+  if (tag) query = query.eq("tagged.tag_id", tag);
   if (q) query = query.ilike("memo", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
   const { data } = await query
     .order("entry_date", { ascending: false })
@@ -74,13 +83,15 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
     .range(page * PER_PAGE, page * PER_PAGE + PER_PAGE); // one extra: is there an older page?
   const rows = (data ?? []) as unknown as EntryRow[];
   const entries = rows.slice(0, PER_PAGE);
-  const pageLink = (n: number) => `/journal?${new URLSearchParams({ ...(q ? { q } : {}), page: String(n) })}`;
+  const pageLink = (n: number) =>
+    `/journal?${new URLSearchParams({ ...(q ? { q } : {}), ...(tag ? { tag } : {}), page: String(n) })}`;
 
   return (
     <div className="space-y-4">
       <PageHeader title="Journal Entries" description="Every entry in the books, newest first." />
 
       <form className="flex gap-2">
+        {tag && <input type="hidden" name="tag" value={tag} />}
         <input
           name="q"
           defaultValue={q}
@@ -92,6 +103,8 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
           Search
         </button>
       </form>
+
+      <TagFilter tags={tags} selected={tag} keep={{ q: q || undefined }} />
 
       {showEntryForm && (
         <JournalEntryForm organizationId={orgId} accounts={formAccounts} showAccountCodes={showAccountCodes} classes={classes} />
@@ -113,7 +126,7 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
             {entries.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-5 py-6 text-center text-slate-500">
-                  {q ? "No entries match." : "No journal entries yet."}
+                  {q || tag ? "No entries match." : "No journal entries yet."}
                 </td>
               </tr>
             ) : (
@@ -128,6 +141,13 @@ export default async function JournalPage({ searchParams }: JournalPageProps) {
                       <Link href={`/journal/${entry.id}`} className="hover:underline">
                         {entry.memo ?? "—"}
                       </Link>
+                      <EntryTags
+                        entryId={entry.id}
+                        tags={tags}
+                        selected={entryTagIds(entry)}
+                        canEdit={userCanWrite && entry.status === "posted"}
+                        label={entry.memo ?? entry.entry_date}
+                      />
                     </td>
                     <td className="px-5 py-3 text-xs text-slate-600">{accounts.join(", ")}</td>
                     <td className="px-5 py-3 text-right font-mono text-slate-900">{formatCurrency(amount)}</td>

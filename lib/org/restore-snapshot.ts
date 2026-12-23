@@ -18,7 +18,6 @@ const REQUIRED_ARRAY_KEYS = [
   "recurring_bills",
   "bank_transactions",
   "bank_reconciliations",
-  "categorization_rules",
 ] as const;
 
 export interface OrganizationSnapshot {

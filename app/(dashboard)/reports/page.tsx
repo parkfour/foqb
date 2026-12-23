@@ -22,9 +22,10 @@ import { PluginReportHost } from "@/components/plugins/plugin-page";
 import { bookToday } from "@/lib/org/book-clock";
 import { monthStart } from "@/lib/time/book-time";
 import { RANGE_REPORTS } from "@/components/reports/report-types";
+import { fetchTags, tagParam } from "@/lib/tags";
 
 interface ReportsPageProps {
-  searchParams: Promise<{ report?: string; asOf?: string; start?: string; end?: string; year?: string }>;
+  searchParams: Promise<{ report?: string; asOf?: string; start?: string; end?: string; year?: string; tag?: string }>;
 }
 
 export default async function ReportsPage({ searchParams }: ReportsPageProps) {
@@ -48,10 +49,14 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
   const asOf = params.asOf ?? today;
   const start = params.start ?? monthStart(today);
   const end = params.end ?? today;
-  const [workspaceType, enabledIds] = await Promise.all([
+  const supabase = await createClient();
+  const [workspaceType, enabledIds, tags] = await Promise.all([
     getWorkspaceType(orgId),
-    getOrgEnabledPluginIds(await createClient(), orgId).catch(() => ungatedPluginIds()),
+    getOrgEnabledPluginIds(supabase, orgId).catch(() => ungatedPluginIds()),
+    fetchTags(supabase, orgId),
   ]);
+  const tagId = tagParam(params.tag, tags);
+  const tag = tags.find((t) => t.id === tagId);
   const pluginReports = pluginReportOptions(workspaceType, enabledIds);
   const pluginReport = pluginReports.find((r) => r.value === report);
   const isRange = RANGE_REPORTS.has(report) || Boolean(pluginReport?.range);
@@ -66,7 +71,7 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
       />
 
       <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
-        <ReportControls report={report} asOf={asOf} start={start} end={end} year={year} pluginReports={pluginReports} />
+        <ReportControls report={report} asOf={asOf} start={start} end={end} year={year} pluginReports={pluginReports} tags={tags} tag={tagId} />
       </div>
 
       {/* A range report covers every day in it; an as-of report turns on its last day. */}
@@ -75,11 +80,11 @@ export default async function ReportsPage({ searchParams }: ReportsPageProps) {
       {pluginReport ? (
         <PluginReportHost value={pluginReport.value} context={{ organizationId: orgId, start, end, asOf }} />
       ) : report === "income-statement" ? (
-        <IncomeStatementReport orgId={orgId} start={start} end={end} />
+        <IncomeStatementReport orgId={orgId} start={start} end={end} tag={tag} />
       ) : report === "cash-flow-statement" ? (
         <CashFlowStatementReport orgId={orgId} start={start} end={end} />
       ) : report === "general-ledger" ? (
-        <GeneralLedgerReport orgId={orgId} start={start} end={end} />
+        <GeneralLedgerReport orgId={orgId} start={start} end={end} tag={tag} />
       ) : report === "income-statement-by-class" ? (
         <IncomeStatementByClassReport orgId={orgId} start={start} end={end} />
       ) : report === "tax-line-items" ? (

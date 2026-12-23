@@ -26,6 +26,7 @@ export interface RawTx {
   journal_entries?: {
     status: string;
     journal_lines?: RawJournalLine[];
+    journal_entry_tags?: { tag_id: string }[] | null;
   } | null;
 }
 
@@ -74,6 +75,7 @@ export function registerRows(raw: RawTx[], bookCurrency?: string): RegisterTrans
       journal_entry_id: t.journal_entry_id,
       reopen_blocker: t.reopen_blocker ?? null,
       recategorize_blocker: t.recategorize_blocker ?? null,
+      tag_ids: (t.journal_entries?.journal_entry_tags ?? []).map((tag) => tag.tag_id),
     };
   });
 

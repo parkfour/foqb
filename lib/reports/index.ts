@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/time/book-time";
+import { readAllRows } from "@/lib/supabase/read-all";
 
 export interface TrialBalanceRow {
   account_id: string;
@@ -41,17 +42,18 @@ export async function fetchTrialBalance(
   return data ?? [];
 }
 
+// With a tag: only the entries that have it.
 export async function fetchIncomeStatement(
   orgId: string,
   startDate: string,
   endDate: string,
+  tagId?: string,
 ): Promise<IncomeStatementRow[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_income_statement", {
-    p_org_id: orgId,
-    p_start_date: startDate,
-    p_end_date: endDate,
-  });
+  const range = { p_org_id: orgId, p_start_date: startDate, p_end_date: endDate };
+  const { data, error } = tagId
+    ? await supabase.rpc("get_income_statement_for_tag", { ...range, p_tag_id: tagId })
+    : await supabase.rpc("get_income_statement", range);
 
   if (error) throw error;
   return data ?? [];
@@ -202,12 +204,36 @@ export function buildGeneralLedger(opening: TrialBalanceRow[], lines: GeneralLed
     });
 }
 
-export async function fetchGeneralLedger(orgId: string, startDate: string, endDate: string): Promise<GeneralLedgerAccount[]> {
+// With a tag: only the lines of entries that have it, each account starting
+// from zero (a tag has no opening balance).
+export async function fetchGeneralLedger(
+  orgId: string,
+  startDate: string,
+  endDate: string,
+  tagId?: string,
+): Promise<GeneralLedgerAccount[]> {
   const supabase = await createClient();
-  const [opening, { data, error }] = await Promise.all([
+  const [opening, { data, error }, tagged] = await Promise.all([
     fetchTrialBalance(orgId, addDays(startDate, -1)),
     supabase.rpc("get_general_ledger", { p_org_id: orgId, p_start_date: startDate, p_end_date: endDate }),
+    tagId
+      ? readAllRows<{ journal_entry_id: string }>((from, to) =>
+          supabase
+            .from("journal_entry_tags")
+            .select("journal_entry_id")
+            .eq("organization_id", orgId)
+            .eq("tag_id", tagId)
+            .order("id")
+            .range(from, to),
+        )
+      : Promise.resolve(null),
   ]);
   if (error) throw error;
-  return buildGeneralLedger(opening, (data ?? []) as GeneralLedgerLine[]);
+  const lines = (data ?? []) as GeneralLedgerLine[];
+  if (!tagged) return buildGeneralLedger(opening, lines);
+  const entryIds = new Set(tagged.map((t) => t.journal_entry_id));
+  return buildGeneralLedger(
+    opening.map((row) => ({ ...row, balance: 0 })),
+    lines.filter((line) => entryIds.has(line.entry_id)),
+  );
 }

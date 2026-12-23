@@ -6,6 +6,7 @@ import { submitSplitTransaction } from "@/lib/transactions/split";
 import { bookPendingTransfers } from "@/lib/bank/transfers";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { getCurrentOrgId } from "@/lib/org/current";
+import { defaultRuleGroupId } from "@/lib/rules/groups";
 
 export async function ignoreBankTransaction(formData: FormData): Promise<void> {
   const id = formData.get("id") as string;
@@ -283,7 +284,8 @@ export async function bookAllTransfersAction(): Promise<{ success: boolean; book
 }
 
 // "Always categorize this payee like this": a rule for future imports
-// (match_bank_transaction, "contains"), then the same category for the
+// (description contains the text; it stops the run, as the old rules did),
+// then the same category for the
 // uncategorized rows already in the feed that it matches. Returns their ids.
 export async function savePayeeRuleAction(
   bankTransactionId: string,
@@ -301,12 +303,21 @@ export async function savePayeeRuleAction(
     .maybeSingle();
   if (!tx) return { success: false, error: "Transaction not found" };
 
-  const { error: ruleError } = await supabase.from("categorization_rules").insert({
-    organization_id: tx.organization_id,
-    target_account_id: targetAccountId,
-    rule_name: `Payee: ${text}`.slice(0, 100),
-    match_type: "contains",
-    match_text: text,
+  let groupId: string;
+  try {
+    groupId = await defaultRuleGroupId(supabase, tx.organization_id);
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Couldn't save the rule" };
+  }
+  const { error: ruleError } = await supabase.rpc("save_rule", {
+    p_org_id: tx.organization_id,
+    p_rule: {
+      group_id: groupId,
+      name: `Payee: ${text}`.slice(0, 100),
+      stop_processing: true,
+      triggers: [{ field: "description", operator: "contains", value: text }],
+      actions: [{ action_type: "set_category", payload: { account_id: targetAccountId } }],
+    },
   });
   if (ruleError) return { success: false, error: ruleError.message };
 

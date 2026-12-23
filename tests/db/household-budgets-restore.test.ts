@@ -115,7 +115,8 @@ describe("household budgets and backups", () => {
       property_id: home,
       budget_rollover: true,
     });
-    expect(await one("select bank_account_id from categorization_rules where organization_id = $1")).toEqual({ bank_account_id: cash });
+    // An old-shape rule comes back as a rule with its bank account as a trigger.
+    expect(await one("select value from rule_triggers where organization_id = $1 and field = 'bank_account_id'")).toEqual({ value: cash });
     expect(await one("select value from plugin_data where organization_id = $1")).toEqual({ value: { year: 2026 } });
   });
 });

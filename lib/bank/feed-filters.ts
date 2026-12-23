@@ -9,6 +9,7 @@ export interface FeedParams {
   account?: string;
   status?: string;
   page?: string;
+  tag?: string;
 }
 
 export function parseFeedFilters(params: FeedParams) {
@@ -16,7 +17,8 @@ export function parseFeedFilters(params: FeedParams) {
   const account = UUID.test(params.account ?? "") ? params.account : undefined;
   const status = FEED_STATUSES.find((value) => value === params.status);
   const page = Math.max(1, Math.floor(Number(params.page)) || 1);
-  return { search, account, status, page, isFiltered: Boolean(search || account || status) };
+  const tag = UUID.test(params.tag ?? "") ? params.tag : undefined;
+  return { search, account, status, page, tag, isFiltered: Boolean(search || account || status || tag) };
 }
 
 // An ILIKE pattern matching `search` anywhere, its own % and _ taken literally.

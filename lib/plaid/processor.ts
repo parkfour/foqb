@@ -3,24 +3,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { PlaidTransaction } from "@/lib/plaid/client";
 import { enabledCategorizers, runningPluginIds } from "@/lib/plugins/server-loader";
 import { importExchangeRate } from "@/lib/bank/foreign-rate";
+import { applyRulesToNewRow } from "@/lib/rules/apply";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
-
-// Journal lines for a bank-feed transaction in this app's sign convention
-// (negative = money out): an expense debits the target and credits the
-// bank account, a deposit the reverse.
-function bankEntryLines(bankAccountId: string, targetAccountId: string, amount: number) {
-  const absAmount = Math.abs(amount);
-  return amount < 0
-    ? [
-        { account_id: targetAccountId, debit: absAmount, credit: 0 },
-        { account_id: bankAccountId, debit: 0, credit: absAmount },
-      ]
-    : [
-        { account_id: bankAccountId, debit: absAmount, credit: 0 },
-        { account_id: targetAccountId, debit: 0, credit: absAmount },
-      ];
-}
 
 // Plaid's sync can report a previously-synced transaction as removed (e.g. a
 // pending transaction that never posted). Deleting the journal entry first
@@ -145,10 +130,9 @@ async function adoptRelinkedRow(
   return true;
 }
 
-// Books a new feed row: a plugin's categorizer first, then the account its
-// organization's rules pick (match_bank_transaction), if any. Left
-// uncategorized when nothing matches or posting fails. Also used by the
-// statement import.
+// Books a new feed row: a plugin's categorizer first, then the book's rules
+// (lib/rules), if any. Left uncategorized when nothing matches or posting
+// fails. Used by the Plaid and SimpleFIN feeds and the statement import.
 export async function categorizeByRules(
   supabase: SupabaseClient,
   organizationId: string,
@@ -163,30 +147,7 @@ export async function categorizeByRules(
     }
   }
 
-  const { data: matchedAccountId, error: matchError } = await supabase.rpc("match_bank_transaction", {
-    p_org_id: organizationId,
-    p_description: row.name,
-    p_amount: row.amount,
-    p_bank_account_id: bankAccountId,
-  });
-
-  if (matchError) {
-    console.error("match_bank_transaction failed for %s", row.id, matchError);
-    return;
-  }
-  if (!matchedAccountId) return;
-
-  const { error: postError } = await supabase.rpc("post_journal_entry", {
-    p_org_id: organizationId,
-    p_entry_date: row.date,
-    p_memo: row.name,
-    p_lines: bankEntryLines(bankAccountId, matchedAccountId as string, row.amount),
-    p_bank_transaction_id: row.id,
-  });
-
-  if (postError) {
-    console.error("Failed to post matched transaction %s; left unreconciled", row.id, postError);
-  }
+  await applyRulesToNewRow(supabase, organizationId, bankAccountId, row);
 }
 
 export async function processRemovedTransactions(

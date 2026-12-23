@@ -7,14 +7,16 @@ import { TimezoneChangeNotice } from "@/components/ui/timezone-change-notice";
 import { registerRows, type RawTx } from "@/lib/register/rows";
 import { PAGE_SIZE, readAllRows } from "@/lib/supabase/read-all";
 import { fetchActiveClasses } from "@/lib/org/classes";
+import { fetchTags, tagParam } from "@/lib/tags";
+import { TagFilter } from "@/components/tags/tag-filter";
 
 const TXN_COLUMNS =
-  "id, date, name, amount, status, cleared, account_id, journal_entry_id, accounts(name, currency), journal_entries(status, journal_lines(id, account_id, description, debit, credit, reconciliation_id, accounts(name)))";
+  "id, date, name, amount, status, cleared, account_id, journal_entry_id, accounts(name, currency), journal_entries(status, journal_entry_tags(tag_id), journal_lines(id, account_id, description, debit, credit, reconciliation_id, accounts(name)))";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface RegisterPageProps {
-  searchParams: Promise<{ account?: string; pages?: string; tx?: string }>;
+  searchParams: Promise<{ account?: string; pages?: string; tx?: string; tag?: string }>;
 }
 
 export default async function RegisterPage({ searchParams }: RegisterPageProps) {
@@ -40,7 +42,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
   const supabase = await createClient();
   const role = await getCurrentUserRole(orgId);
 
-  const [{ data: rawAccounts }, classes] = await Promise.all([
+  const [{ data: rawAccounts }, classes, tags] = await Promise.all([
     supabase
       .from("accounts")
       .select("id, account_number, name, type, has_bank_feed")
@@ -48,7 +50,9 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
       .eq("is_active", true)
       .order("account_number"),
     fetchActiveClasses(supabase, orgId),
+    fetchTags(supabase, orgId),
   ]);
+  const tag = tagParam(params.tag, tags);
   // An account no bank feeds, like an income or expense category: the
   // transactions categorized to it, splits included, rather than none.
   const byCategory = Boolean(account) && rawAccounts?.find((a) => a.id === account)?.has_bank_feed === false;
@@ -58,8 +62,11 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
   const rawTxns = await readAllRows<unknown>((from, to) => {
     let query = supabase
       .from("bank_transactions")
-      .select(byCategory ? `${TXN_COLUMNS}, category:journal_entries!inner(journal_lines!inner(account_id))` : TXN_COLUMNS)
+      .select(
+        `${TXN_COLUMNS}${byCategory ? ", category:journal_entries!inner(journal_lines!inner(account_id))" : ""}${tag ? ", tagged:journal_entries!inner(journal_entry_tags!inner(tag_id))" : ""}`,
+      )
       .eq("organization_id", orgId);
+    if (tag) query = query.eq("tagged.journal_entry_tags.tag_id", tag);
     if (byCategory) query = query.eq("category.journal_lines.account_id", account!);
     else if (account) query = query.eq("account_id", account);
     return query.order("date", { ascending: false }).order("id").range(from, to);
@@ -115,14 +122,16 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
         title="Transaction Register"
         description="Your bank feed, checkbook-style: mark transactions cleared, categorize or split the new ones."
       />
+      <TagFilter tags={tags} selected={tag} keep={{ account }} />
       <TransactionRegister
-        key={`${account ?? "all"}-${pageCount}-${focusId ?? ""}`}
+        key={`${account ?? "all"}-${pageCount}-${focusId ?? ""}-${tag ?? ""}`}
+        tags={tags}
         transactions={transactions}
         accounts={accounts}
         classes={classes}
         canWrite={canWrite(role)}
         account={account}
-        olderHref={hasOlder ? `/register?pages=${pageCount + 1}` : null}
+        olderHref={hasOlder ? `/register?${new URLSearchParams({ pages: String(pageCount + 1), ...(tag ? { tag } : {}) })}` : null}
         focusId={focusId}
       />
     </div>

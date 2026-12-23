@@ -24,6 +24,8 @@ import {
 } from "./actions";
 import { formatMoney } from "@/lib/money";
 import { getBookCurrency } from "@/lib/org/book-currency";
+import { entryTagIds, fetchTags } from "@/lib/tags";
+import { EntryTags } from "@/components/tags/entry-tags";
 import {
   containsPattern,
   FEED_PAGE_SIZE,
@@ -59,7 +61,8 @@ interface BankTransactionRow {
   // Why its category can't be changed in place, or null if it can
   // (reconciled or not).
   recategorize_blocker: string | null;
-  journal_entries: { journal_lines: { account_id: string }[] } | null;
+  journal_entry_id: string | null;
+  journal_entries: { journal_lines: { account_id: string }[]; journal_entry_tags: { tag_id: string }[] } | null;
 }
 
 // A categorized row's one category: its entry's line off the bank account.
@@ -78,7 +81,7 @@ interface JournalEntryRow {
 
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<FeedParams> }) {
   const filters = await searchParams;
-  const { search, account: accountFilter, status, page, isFiltered } = parseFeedFilters(filters);
+  const { search, account: accountFilter, status, page, tag, isFiltered } = parseFeedFilters(filters);
   const orgId = await getCurrentOrgId();
   const currency = await getBookCurrency(orgId);
   const formatCurrency = (value: number) => formatMoney(value, currency);
@@ -97,13 +100,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   let feedQuery = supabase
     .from("bank_transactions")
     .select(
-      "id, account_id, date, name, amount, status, exchange_rate, bank_change, reopen_blocker, recategorize_blocker, accounts(name, currency), journal_entries(journal_lines(account_id))",
+      `id, account_id, date, name, amount, status, exchange_rate, bank_change, reopen_blocker, recategorize_blocker, journal_entry_id, accounts(name, currency), journal_entries(journal_lines(account_id), journal_entry_tags(tag_id))${tag ? ", tagged:journal_entries!inner(journal_entry_tags!inner(tag_id))" : ""}`,
       { count: "exact" },
     )
     .eq("organization_id", orgId);
   if (search) feedQuery = feedQuery.ilike("name", containsPattern(search));
   if (accountFilter) feedQuery = feedQuery.eq("account_id", accountFilter);
   if (status) feedQuery = feedQuery.eq("status", status);
+  if (tag) feedQuery = feedQuery.eq("tagged.journal_entry_tags.tag_id", tag);
 
   const [
     { data: accountsData },
@@ -114,6 +118,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     { data: openData },
     workspaceType,
     classes,
+    tags,
   ] = await Promise.all([
       supabase
         .from("accounts")
@@ -144,6 +149,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         .limit(1000),
       getWorkspaceType(orgId),
       fetchActiveClasses(supabase, orgId),
+      fetchTags(supabase, orgId),
     ]);
 
   // Only another currency than the book's counts as foreign.
@@ -229,6 +235,21 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                 </option>
               ))}
             </select>
+            {tags.length > 0 && (
+              <select
+                name="tag"
+                defaultValue={tag ?? ""}
+                aria-label="Tag"
+                className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+              >
+                <option value="">Any tag</option>
+                {tags.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="submit"
               className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800"
@@ -272,6 +293,15 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                     <td className="px-5 py-3 text-slate-600">{tx.accounts?.name ?? "—"}</td>
                     <td className="px-5 py-3 text-slate-900">
                       {tx.name ?? "—"}
+                      {tx.status === "matched" && tx.journal_entry_id && (tags.length > 0 || userCanWrite) && (
+                        <EntryTags
+                          entryId={tx.journal_entry_id}
+                          tags={tags}
+                          selected={entryTagIds(tx.journal_entries)}
+                          canEdit={userCanWrite}
+                          label={tx.name ?? tx.date}
+                        />
+                      )}
                       {tx.bank_change && (
                         <p className="mt-1 text-xs text-amber-700">
                           Bank changed this: {txMoney(tx.amount)} on {tx.date} →{" "}

@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { RANGE_REPORTS } from "./report-types";
+import { RANGE_REPORTS, TAG_REPORTS } from "./report-types";
+import type { TagOption } from "@/lib/tags";
 import type { PluginReportOption } from "@/lib/plugins/pages";
 
 const REPORT_TYPES = [
@@ -27,6 +28,8 @@ export function ReportControls({
   end,
   year,
   pluginReports = [],
+  tags = [],
+  tag,
 }: {
   report: string;
   asOf: string;
@@ -34,6 +37,8 @@ export function ReportControls({
   end: string;
   year: number;
   pluginReports?: PluginReportOption[];
+  tags?: TagOption[];
+  tag?: string;
 }) {
   const router = useRouter();
   const [selectedReport, setSelectedReport] = useState(report);
@@ -50,6 +55,8 @@ export function ReportControls({
     } else if (isRange) {
       params.set("start", formData.get("start") as string);
       params.set("end", formData.get("end") as string);
+      const chosenTag = formData.get("tag") as string | null;
+      if (chosenTag && TAG_REPORTS.has(selectedReport)) params.set("tag", chosenTag);
     } else {
       params.set("asOf", formData.get("asOf") as string);
     }
@@ -141,6 +148,22 @@ export function ReportControls({
             defaultValue={asOf}
             className="rounded-md border border-slate-300 px-3 py-2 text-sm"
           />
+        </div>
+      )}
+
+      {TAG_REPORTS.has(selectedReport) && tags.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor="tag" className="text-xs font-medium text-slate-600">
+            Tag
+          </label>
+          <select id="tag" name="tag" defaultValue={tag ?? ""} className="rounded-md border border-slate-300 px-3 py-2 text-sm">
+            <option value="">Every entry</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 

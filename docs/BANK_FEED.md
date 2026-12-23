@@ -57,13 +57,30 @@ lifts that, as for webhooks and mail servers).
 
 ## Categorizing
 
-- **Rules** (`/rules`) categorize matching transactions as they arrive.
-  A rule can be limited to one bank account, for a description that means
-  different things in different accounts (investment gains in a Roth and
-  in a taxable account, say). At the same priority, a rule for the account
-  is tried before a rule for any account. The rest wait in Bank Transactions (`/transactions`), or in the Register
-  for a household, which offers a "contains" payee rule after each one you
-  categorize.
+- **Rules** (`/rules`) act on transactions as they arrive from Plaid,
+  SimpleFIN or a statement. Rules sit in groups; groups run by priority
+  (lowest first), then the rules in each. A rule has conditions on the
+  description, memo, amount, money in or out, bank account, date, day of
+  the month, currency or a tag (all of them must match, or any one), each
+  of which can be negated, and actions in order: categorize, set a class,
+  set or add to the memo, add or remove a tag, split by percentage or by
+  fixed amounts, ignore, or book as a transfer. Every matching rule's
+  actions apply, a later rule's category winning, unless a rule says to
+  skip the group's later rules or its group says to skip later groups.
+  Patterns ("matches the pattern") run in Postgres's regex engine, which
+  checks them when they're saved. **Test rule** shows what a rule would
+  change in the feed without changing anything; **Apply to past
+  transactions** runs the rules (or one) over a date range or account,
+  re-booking categorized rows if asked, except ones in a locked period,
+  matched to a payment or part of a transfer. The rest wait in Bank
+  Transactions (`/transactions`), or in the Register for a household,
+  which offers a "contains" payee rule after each one you categorize.
+  Rules made before 0.9 were carried over as they were, each in a
+  "Categorization rules" group and stopping at its first match.
+- **Tags** (`/tags`) label journal entries, any number on one: tag a booked
+  row on the Register, Bank Transactions or Journal Entries, or let a rule
+  do it. Each of those pages, the Income Statement, the General Ledger and
+  Cash Flow can be narrowed to one tag. A re-booked entry keeps its tags.
 - **Opening balances.** Once the bank reports a balance, each linked
   account gets one opening balance against equity: the bank's balance less
   everything imported, dated the day before the first imported row. It

@@ -15,6 +15,7 @@ import {
   ListFilter,
   NotebookPen,
   Tag,
+  Tags,
   Settings,
   Users,
   Building2,
@@ -105,6 +106,7 @@ const BASE_NAV_ENTRIES: NavEntry[] = [
   { type: "link", href: "/time", label: "Time", icon: Clock },
   { type: "link", href: "/mileage", label: "Mileage", icon: Car },
   { type: "link", href: "/classes", label: "Classes", icon: Tag },
+  { type: "link", href: "/tags", label: "Tags", icon: Tags },
   { type: "link", href: "/rules", label: "Rules", icon: ListFilter },
   { type: "heading", label: "Reports & Admin" },
   { type: "link", href: "/reports", label: "Financial Reports", icon: BarChart3 },
@@ -126,6 +128,7 @@ const HOUSEHOLD_NAV_ENTRIES: NavEntry[] = [
   { type: "link", href: "/accounts", label: "Chart of Accounts", icon: BookOpen },
   { type: "link", href: "/journal", label: "Journal Entries", icon: NotebookPen },
   { type: "link", href: "/between-books", label: "Between Your Books", icon: ArrowLeftRight },
+  { type: "link", href: "/tags", label: "Tags", icon: Tags },
   { type: "link", href: "/rules", label: "Rules", icon: ListFilter },
   { type: "link", href: "/audit-log", label: "Audit Log", icon: History },
 ];

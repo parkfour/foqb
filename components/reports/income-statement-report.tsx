@@ -4,20 +4,23 @@ import { formatAccountLabel } from "@/lib/accounts/format";
 import { getUseAccountCodes } from "@/lib/org/current";
 import { formatMoney } from "@/lib/money";
 import { getBookCurrency } from "@/lib/org/book-currency";
+import type { TagOption } from "@/lib/tags";
 
 export async function IncomeStatementReport({
   orgId,
   start,
   end,
+  tag,
 }: {
   orgId: string;
   start: string;
   end: string;
+  tag?: TagOption;
 }) {
   const currency = await getBookCurrency(orgId);
   const formatCurrency = (value: number) => formatMoney(value, currency);
   const [rows, showAccountCodes] = await Promise.all([
-    fetchIncomeStatement(orgId, start, end),
+    fetchIncomeStatement(orgId, start, end, tag?.id),
     getUseAccountCodes(orgId),
   ]);
   const revenueRows = rows.filter((r) => r.type === "revenue");
@@ -31,6 +34,7 @@ export async function IncomeStatementReport({
       <div className="border-b border-slate-200 px-5 py-4">
         <h2 className="text-sm font-semibold text-slate-900">
           Income Statement: {start} to {end}
+          {tag && <span className="font-normal text-slate-600"> · entries tagged {tag.name}</span>}
         </h2>
       </div>
       <div className="overflow-x-auto">
