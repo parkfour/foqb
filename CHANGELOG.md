@@ -38,6 +38,12 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   Bank's history, or typed in). Paying it in that currency books the
   realized exchange gain or loss. Amounts are still entered in your book's
   currency.
+- **A public API.** Make a personal access token in Settings and read or
+  write your books from scripts and other apps at `/api/v1`: accounts,
+  journal entries, the bank feed, tags, rules (with a dry run), budgets,
+  savings goals, reports, invoices and bills. A token acts as you and can
+  do only what your role allows. Self-hosters turn it on with
+  `SUPABASE_JWT_SECRET` ([docs/API.md](docs/API.md)).
 - **Foreign amounts on any line.** A journal line can note what it was in
   another currency (`€42.00 @ 1.08 → $45.36`), shown on the entry.
 

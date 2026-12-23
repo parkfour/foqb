@@ -202,7 +202,8 @@ For manual local development without Docker, running tests, or building from sou
 | [Getting started](docs/GETTING_STARTED.md) | Your first day keeping the books: a new book, bank connections, categorizing, reconciling, invoices and bills |
 | [Developing FOQB](docs/development.md) | Manual local development (Node.js, local/hosted Supabase), running tests, and building |
 | [The bank feed](docs/BANK_FEED.md) | Bank history, updates, editing, transfers between your own accounts, reconciling, starting the books from statements |
-| [Households](docs/HOUSEHOLD.md) | Net worth, register and split transactions, budget, properties, journal entries, tax lines |
+| [Households](docs/HOUSEHOLD.md) | Net worth, register and split transactions, budget, savings goals, bills, recurring entries, properties, tax lines |
+| [Public API](docs/API.md) | Personal access tokens and the `/api/v1` endpoints |
 | [Households compared](docs/HOUSEHOLD_COMPARISON.md) | A household book against Firefly III, Actual, GnuCash, KMyMoney, Quicken, Simplifi, Monarch, YNAB and Copilot |
 | [Drilling down](docs/DRILL_DOWN.md) | What each report figure opens, down to the transaction; opening one in the Register |
 | [Book timezones](docs/TIMEZONES.md) | What "today" means for each organization, and changing it |

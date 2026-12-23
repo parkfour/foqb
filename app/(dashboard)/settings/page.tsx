@@ -10,6 +10,7 @@ import { ReconnectBankButton } from "@/components/settings/reconnect-bank-button
 import { CreateMemberForm } from "@/components/settings/create-member-form";
 import { RegeneratePasswordButton } from "@/components/settings/regenerate-password-button";
 import { MfaSettings } from "@/components/settings/mfa-settings";
+import { ApiTokensSection } from "@/components/settings/api-tokens-section";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { ReconcileNagSetting } from "@/components/settings/reconcile-nag-setting";
 import { RECONCILE_NAG_OFF_KEY } from "@/lib/reconcile/nag";
@@ -227,6 +228,8 @@ export default async function SettingsPage({
       <ChangePasswordForm />
 
       <MfaSettings factor={mfaFactor} />
+
+      <ApiTokensSection />
 
       <ReconcileNagSetting nagOff={reconcileNagOff} />
 

@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrgId } from "@/lib/org/current";
 import type { ActionState } from "@/app/(dashboard)/actions";
-import { applyRulesToPast, loadRuleGroups, previewRules, type ApplyResult, type PastFilter, type PastRowResult } from "@/lib/rules/apply";
-import { validateRule, type Rule, type RuleAction, type RuleGroup, type RuleTrigger } from "@/lib/rules/types";
+import { applyRulesToPast, previewRules, type ApplyResult, type PastFilter, type PastRowResult } from "@/lib/rules/apply";
+import { validateRule, type RuleAction, type RuleGroup, type RuleTrigger } from "@/lib/rules/types";
+import { groupsForSelection } from "@/lib/rules/groups";
 
 export interface RuleInput {
   id?: string;
@@ -108,19 +109,7 @@ export interface RuleSelection {
 }
 
 async function selectedGroups(orgId: string, selection: RuleSelection): Promise<RuleGroup[] | string> {
-  if (selection.draft) {
-    const problem = validateRule(selection.draft);
-    if (problem) return problem;
-    const rule: Rule = { ...selection.draft, id: selection.draft.id ?? "draft", is_active: true, stop_processing: true };
-    return [{ id: "draft", name: "Draft", priority: 0, is_active: true, stop_processing: true, rules: [rule] }];
-  }
-  const supabase = await createClient();
-  const groups = await loadRuleGroups(supabase, orgId);
-  if (!selection.ruleId) return groups;
-  // One rule, run as if switched on.
-  const only = groups.flatMap((g) => g.rules).find((r) => r.id === selection.ruleId);
-  if (!only) return "Rule not found";
-  return [{ id: "one", name: "One rule", priority: 0, is_active: true, stop_processing: true, rules: [{ ...only, is_active: true }] }];
+  return groupsForSelection(await createClient(), orgId, selection);
 }
 
 export async function previewRulesAction(

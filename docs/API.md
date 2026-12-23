@@ -1,0 +1,84 @@
+# Public API (`/api/v1`)
+
+Read and write your books from scripts, spreadsheets and other apps. The
+API acts as you: a request sees and changes exactly what you could in the
+app, in every book you belong to, as your role there allows (owners and
+accountants write, viewers read). It is described for tools at
+[`/api/v1/openapi.json`](../app/api/v1/openapi.json/route.ts) (OpenAPI 3.1).
+
+## Turning it on
+
+The instance needs `SUPABASE_JWT_SECRET`, the project's HS256 JWT secret
+(Supabase: Project Settings → API → JWT secret; the Docker setup passes its
+own). Without it every `/api/v1` request answers `503 api_not_configured`.
+
+## Tokens
+
+**Settings → API tokens** makes a personal access token: a name, what it can
+do (**read** for GET, **write** for everything else) and when it expires (30
+or 90 days, a year, or never). The token (`foqb_pat_…`) is shown once; only
+its SHA-256 hash is kept. Revoke it there at any time. If you have a second
+factor, making a token asks for it; the token then stands in for it.
+
+```sh
+curl -H "Authorization: Bearer foqb_pat_…" https://your.foqb/api/v1/organizations
+```
+
+Each token may make 120 requests a minute (`429 rate_limited` past that).
+
+How it works: the token is looked up by its hash, then the request runs
+through the database as you, with a five-minute session signed for your
+user (`role: authenticated`), so row-level security applies exactly as in
+the app. The server's own key (service role) is never used for the request
+(`lib/api/auth.ts`).
+
+## Requests and answers
+
+- Book-level endpoints take `organization_id` (a query parameter, or a body
+  field on POST); get your books' ids from `GET /organizations`.
+- Success: `{ "data": …, "meta": { … } }`. Lists take `limit` (1–200,
+  default 50) and `offset`, and `meta` gives `limit`, `offset` and `total`.
+- Failure: `{ "error": { "code": "…", "message": "…", "details": … } }` with
+  the HTTP status: 400 `invalid_request` or `rejected` (a rule the books
+  enforce, such as a locked period or an unbalanced entry, with its
+  message), 401, 403 `forbidden` / `insufficient_scope`, 404, 409, 422, 429,
+  503.
+- Writes may send `Idempotency-Key: <anything unique>`. Sending the same
+  request again with the same key within a day returns the first answer
+  (with `Idempotent-Replayed: true`) instead of doing it twice; the same key
+  with a different request is `422 idempotency_key_reused`.
+
+## Endpoints
+
+| Method and path | What |
+| --- | --- |
+| `GET /organizations` | Your books, with your role in each |
+| `GET /accounts` | Chart of accounts (`type` to filter) |
+| `GET /journal-entries` | Entries, newest first (`from`, `to`, `status`, `tag_id`) |
+| `POST /journal-entries` | Post a balanced entry: `entry_date`, `memo`, `lines[]` of `account_id` with `debit` or `credit`, optional `description`, `class_id`, `foreign_currency` + `foreign_amount` + `exchange_rate` |
+| `GET /journal-entries/{id}` | One entry with its lines and tags |
+| `POST /journal-entries/{id}/void` | Void a posted entry (not one booked from the bank feed: re-open that in the app) |
+| `GET /bank-transactions` | Bank feed rows (`status`, `account_id`, `from`, `to`) |
+| `GET /tags`, `POST /tags` | Tags; make one with `name`, `color` |
+| `GET /rules` | Rule groups with their rules, conditions and actions |
+| `POST /rules/test` | What a rule would do to the bank feed, changing nothing: `rule` (one not saved: `name`, `strict`, `triggers`, `actions`), `rule_id`, or neither for all; `start`, `end`, `bank_account_id`, `include_categorized` |
+| `GET /budgets/{YYYY-MM}` | The month's budget against spending |
+| `GET /piggy-banks`, `POST /piggy-banks` | Savings goals; make one with `account_id`, `name`, `target_amount`, `target_date` |
+| `POST /piggy-banks/{id}/events` | Set money aside (`amount` above zero) or take it out (below), with `event_date` |
+| `GET /reports/income-statement` | `start`, `end`, optional `tag_id` |
+| `GET /reports/balance-sheet`, `GET /reports/trial-balance` | `as_of` |
+| `GET /invoices`, `POST /invoices` | Invoices with lines and payments; make one as New Invoice does (`customer_id`, `invoice_number`, `invoice_date`, `lines[]`, …, optional `currency` + `exchange_rate`) |
+| `GET /bills`, `POST /bills` | The same for bills |
+
+Example: post an entry once, however often it's retried.
+
+```sh
+curl -X POST https://your.foqb/api/v1/journal-entries \
+  -H "Authorization: Bearer foqb_pat_…" -H "Idempotency-Key: rent-2026-03" \
+  -H "Content-Type: application/json" \
+  -d '{"organization_id":"…","entry_date":"2026-03-01","memo":"Rent",
+       "lines":[{"account_id":"…","debit":1800},{"account_id":"…","credit":1800}]}'
+```
+
+Not yet in the API: recording payments, bank-feed categorizing, and
+editing or deleting rules (use the app).
