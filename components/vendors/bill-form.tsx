@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { DocumentCurrencyFields, documentCurrencyBody } from "@/components/fx/document-currency-fields";
 import { formatAccountLabel } from "@/lib/accounts/format";
 import { useBookToday } from "@/components/providers/book-clock-provider";
 import { TimezoneChangeNotice } from "@/components/ui/timezone-change-notice";
@@ -67,6 +68,7 @@ export function BillForm({
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [files, setFiles] = useState<File[]>([]);
   const [classId, setClassId] = useState("");
+  const [docCurrency, setDocCurrency] = useState({ currency: "", rate: "" });
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -146,6 +148,7 @@ export function BillForm({
           due_date: dueDate || null,
           lines: parsedLines,
           class_id: classId || null,
+          ...documentCurrencyBody(docCurrency),
         }),
       });
 
@@ -213,6 +216,7 @@ export function BillForm({
           />
           <ClassSelect classes={classes} value={classId} onChange={setClassId} />
         </div>
+        <DocumentCurrencyFields value={docCurrency} onChange={setDocCurrency} date={billDate} />
 
         <div className="flex flex-col gap-2">
           {lines.map((line, index) => (

@@ -107,3 +107,41 @@ describe("POST /api/invoice-payments", () => {
     resetRegistry();
   });
 });
+
+describe("POST /api/invoice-payments for an invoice in another currency", () => {
+  it("records it through record_foreign_invoice_payment with the amount, rate and gain/loss account", async () => {
+    const { client } = createSupabaseMock({
+      user: { id: "user-1" },
+      tables: {
+        invoices: { select: ok({ ...record, currency: "EUR" }) },
+        organization_members: { select: ok({ id: "m-1" }) },
+        organizations: { select: ok({ ar_account_id: "ar-account" }) },
+      },
+      rpcs: { record_foreign_invoice_payment: ok({ id: "p-2", status: "paid", gain: 8 }) },
+    });
+    serverClientMock.mockResolvedValue(client);
+
+    const response = await POST(
+      makeRequest({
+        invoice_id: "invoice-1",
+        payment_date: "2026-03-20",
+        deposit_account_id: "cash-account",
+        foreign_amount: 400,
+        exchange_rate: 1.12,
+        fx_account_id: "fx-account",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(client.rpc).toHaveBeenCalledWith("record_foreign_invoice_payment", {
+      p_invoice_id: "invoice-1",
+      p_payment_date: "2026-03-20",
+      p_foreign_amount: 400,
+      p_exchange_rate: 1.12,
+      p_deposit_account_id: "cash-account",
+      p_ar_account_id: "ar-account",
+      p_fx_account_id: "fx-account",
+      p_bank_transaction_id: null,
+    });
+  });
+});

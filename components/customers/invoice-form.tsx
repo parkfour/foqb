@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { DocumentCurrencyFields, documentCurrencyBody } from "@/components/fx/document-currency-fields";
 import { formatAccountLabel } from "@/lib/accounts/format";
 import { useBookToday } from "@/components/providers/book-clock-provider";
 import { TimezoneChangeNotice } from "@/components/ui/timezone-change-notice";
@@ -79,6 +80,7 @@ export function InvoiceForm({
   const [taxRate, setTaxRate] = useState(String(defaultTaxRate || ""));
   const [taxRateIds, setTaxRateIds] = useState<string[]>([]);
   const [classId, setClassId] = useState("");
+  const [docCurrency, setDocCurrency] = useState({ currency: "", rate: "" });
   const [lines, setLines] = useState<LineDraft[]>([emptyLine()]);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -157,6 +159,7 @@ export function InvoiceForm({
           ...(taxRates.length > 0 ? { tax_rate_ids: taxRateIds } : { tax_rate: Number(taxRate) || 0 }),
           lines: parsedLines,
           class_id: classId || null,
+          ...(kind === "invoice" ? documentCurrencyBody(docCurrency) : {}),
         }),
       });
 
@@ -219,6 +222,7 @@ export function InvoiceForm({
           />
           <ClassSelect classes={classes} value={classId} onChange={setClassId} />
         </div>
+        {kind === "invoice" && <DocumentCurrencyFields value={docCurrency} onChange={setDocCurrency} date={invoiceDate} />}
 
         <div className="flex flex-col gap-2">
           {lines.map((line, index) => (

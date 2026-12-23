@@ -8,6 +8,7 @@ import { switchOrganization } from "@/app/(dashboard)/actions";
 import { formatAccountLabel } from "@/lib/accounts/format";
 import { registerHref } from "@/lib/reports/entry-links";
 import { formatMoney } from "@/lib/money";
+import { describeForeignLine } from "@/lib/fx/describe";
 import { getBookCurrency } from "@/lib/org/book-currency";
 
 interface EntryRow {
@@ -21,7 +22,10 @@ interface EntryRow {
     description: string | null;
     debit: number;
     credit: number;
-    accounts: { account_number: string; name: string } | null;
+    foreign_currency: string | null;
+    foreign_amount: number | null;
+    exchange_rate: number | null;
+    accounts: { account_number: string; name: string; currency: string | null } | null;
   }[];
   bank_transactions: { id: string; account_id: string | null; name: string | null; date: string }[];
 }
@@ -40,7 +44,7 @@ export default async function JournalEntryPage({ params }: { params: Promise<{ e
     supabase
       .from("journal_entries")
       .select(
-        "id, entry_date, memo, status, journal_lines(id, account_id, description, debit, credit, accounts(account_number, name)), bank_transactions!bank_transactions_journal_entry_id_fkey(id, account_id, name, date)",
+        "id, entry_date, memo, status, journal_lines(id, account_id, description, debit, credit, foreign_currency, foreign_amount, exchange_rate, accounts(account_number, name, currency)), bank_transactions!bank_transactions_journal_entry_id_fkey(id, account_id, name, date)",
       )
       .eq("id", entryId)
       .eq("organization_id", orgId)
@@ -127,7 +131,18 @@ export default async function JournalEntryPage({ params }: { params: Promise<{ e
                       {line.accounts ? formatAccountLabel(line.accounts, showAccountCodes) : "—"}
                     </Link>
                   </td>
-                  <td className="px-5 py-3 text-slate-600">{line.description ?? ""}</td>
+                  <td className="px-5 py-3 text-slate-600">
+                    {line.description ?? ""}
+                    {(() => {
+                      const foreign = describeForeignLine(
+                        line,
+                        line.accounts?.currency,
+                        Number(line.debit) || Number(line.credit),
+                        currency,
+                      );
+                      return foreign ? <span className="block text-xs text-slate-500">{foreign}</span> : null;
+                    })()}
+                  </td>
                   <td className="px-5 py-3 text-right text-slate-900">
                     {Number(line.debit) ? formatCurrency(Number(line.debit)) : ""}
                   </td>

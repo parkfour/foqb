@@ -33,6 +33,13 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   which are still to come, and where your bank accounts should end the
   month.
 - **Move money between envelopes** on the Budget, in one step.
+- **Invoices and bills in another currency.** Give an invoice or bill a
+  currency and the rate on its date (looked up from the European Central
+  Bank's history, or typed in). Paying it in that currency books the
+  realized exchange gain or loss. Amounts are still entered in your book's
+  currency.
+- **Foreign amounts on any line.** A journal line can note what it was in
+  another currency (`€42.00 @ 1.08 → $45.36`), shown on the entry.
 
 ## 0.8.7 (pre-beta 4) — 2026-12-13
 

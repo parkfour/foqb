@@ -29,6 +29,43 @@ transfers then book it like any other row: the bank line keeps its amount
 in the account's currency, and every amount is converted at the row's rate.
 A row with no rate can't be booked until it has one.
 
+## Foreign amounts on other lines
+
+A line on an account in the book's own currency can also say what it was in
+another currency, for the record: a €42.00 dinner on a dollar card at 1.08
+shows on the journal entry as `€42.00 @ 1.08 → $45.36`
+(`journal_lines.foreign_currency`, with `foreign_amount` and
+`exchange_rate`). Only the debit or credit counts; the foreign figures are
+notes. A line on an account kept in another currency is always in that
+currency.
+
+## Exchange rates kept
+
+A rate for a past day (an invoice's date, a payment's) is looked up once
+from the exchange-rates plugin's European Central Bank history (Frankfurter)
+and kept in `exchange_rates`, shared by every book: a weekend or holiday
+gets the last working day's rate. **Look up the rate** on the invoice and
+bill forms uses it; with no plugin or no rate, type the rate in.
+
+## Invoices and bills in another currency
+
+An invoice or bill can be in another currency: open **In another currency**
+on its form, give the code and the rate on its date. Its amounts are still
+entered and kept in the book's currency (so receivables, payables and every
+report are unchanged); the invoice shows its total and balance in the other
+currency too, at that rate, and the bills list shows each bill's total in
+it.
+
+Paying one (Receive Payment, Make Payment) asks for the amount in its
+currency, the rate on the day (unless it's matched to a bank transaction,
+whose amount is what came in or went out) and an exchange gain or loss
+account. Receivables or payables move by that amount at the document's
+rate, or by everything left when the payment settles it; the difference
+from what came in or went out is booked to the gain or loss account as a
+realized gain or loss. A payment in another currency goes to or from an
+account in the book's currency; one kept in the invoice's currency isn't
+supported yet. The amounts on the PDF are in the book's currency.
+
 ## Between books
 
 Nothing converts between books. Keep money held in another country in a book

@@ -405,6 +405,9 @@ export interface ExchangeRate {
 
 export interface ExchangeRateSource {
   rate: (from: string, to: string) => Promise<ExchangeRate | null>;
+  // The rate on a past day (or the last one before it, over a weekend), if
+  // the source keeps history.
+  rateOn?: (from: string, to: string, date: string) => Promise<ExchangeRate | null>;
 }
 
 // Gets the first look at each new bank transaction, before the book's rules

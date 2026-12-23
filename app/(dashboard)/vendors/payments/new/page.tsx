@@ -23,6 +23,7 @@ export default async function MakePaymentPage() {
     { data: accounts },
     { data: bankTransactions },
     showAccountCodes,
+    { data: fxAccounts },
   ] = await Promise.all([
       supabase
         .from("vendors")
@@ -32,7 +33,7 @@ export default async function MakePaymentPage() {
         .order("name"),
       supabase
         .from("bills")
-        .select("id, bill_number, vendor_id, bill_lines(amount), bill_payments(amount)")
+        .select("id, bill_number, vendor_id, bill_lines(amount), bill_payments(amount), currency, exchange_rate")
         .eq("organization_id", orgId)
         .in("status", ["open", "partial"])
         .order("bill_date"),
@@ -52,9 +53,18 @@ export default async function MakePaymentPage() {
         .lt("amount", 0)
         .order("date", { ascending: false }),
       getUseAccountCodes(orgId),
+      supabase
+        .from("accounts")
+        .select("id, account_number, name")
+        .eq("organization_id", orgId)
+        .eq("is_active", true)
+        .in("type", ["revenue", "expense"])
+        .order("account_number"),
     ]);
 
   interface RawBill {
+    currency: string | null;
+    exchange_rate: number | null;
     id: string;
     bill_number: string;
     vendor_id: string;
@@ -70,6 +80,8 @@ export default async function MakePaymentPage() {
       billNumber: bill.bill_number,
       vendorId: bill.vendor_id,
       remaining: Math.round((total - paid) * 100) / 100,
+      currency: bill.currency,
+      exchangeRate: bill.exchange_rate === null ? null : Number(bill.exchange_rate),
     };
   });
 
@@ -80,6 +92,7 @@ export default async function MakePaymentPage() {
       accounts={accounts ?? []}
       bankTransactions={bankTransactions ?? []}
       showAccountCodes={showAccountCodes}
+      fxAccounts={fxAccounts ?? []}
     />
   );
 }

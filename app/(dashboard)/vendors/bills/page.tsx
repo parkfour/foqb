@@ -1,3 +1,4 @@
+import { toDocumentCurrency } from "@/lib/fx/document-currency";
 import Link from "next/link";
 import { VoidButton } from "@/components/ui/void-button";
 import { PageHeader } from "@/components/ui/page-header";
@@ -10,6 +11,8 @@ import { getBookCurrency } from "@/lib/org/book-currency";
 interface RawBill {
   id: string;
   bill_number: string;
+  currency: string | null;
+  exchange_rate: number | null;
   bill_date: string;
   journal_entry_id: string | null;
   status: "open" | "partial" | "paid" | "void";
@@ -44,7 +47,7 @@ export default async function BillsListPage() {
     supabase
       .from("bills")
       .select(
-        "id, bill_number, bill_date, journal_entry_id, status, vendors(name), bill_lines(amount), bill_payments(amount)",
+        "id, bill_number, bill_date, journal_entry_id, status, currency, exchange_rate, vendors(name), bill_lines(amount), bill_payments(amount)",
       )
       .eq("organization_id", orgId)
       .order("bill_date", { ascending: false }),
@@ -108,7 +111,14 @@ export default async function BillsListPage() {
                       </td>
                       <td className="px-5 py-3 text-slate-600">{bill.vendors?.name ?? "—"}</td>
                       <td className="px-5 py-3 text-slate-600">{bill.bill_date}</td>
-                      <td className="px-5 py-3 text-slate-600">{formatCurrency(total)}</td>
+                      <td className="px-5 py-3 text-slate-600">
+                        {formatCurrency(total)}
+                        {bill.currency && bill.exchange_rate ? (
+                          <span className="block text-xs text-slate-500">
+                            {formatMoney(toDocumentCurrency(total, Number(bill.exchange_rate)), bill.currency)}
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="px-5 py-3 text-slate-600">
                         {bill.status === "void" ? "—" : formatCurrency(remaining)}
                       </td>

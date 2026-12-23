@@ -10,6 +10,11 @@ interface BillPaymentRequestBody {
   amount: number;
   payment_account_id: string;
   bank_transaction_id: string | null;
+  // A bill in another currency: the amount in it, the rate on the day, and
+  // where the exchange gain or loss goes.
+  foreign_amount?: number;
+  exchange_rate?: number;
+  fx_account_id?: string | null;
 }
 
 export async function POST(req: NextRequest) {
@@ -33,7 +38,7 @@ export async function POST(req: NextRequest) {
 
   const { data: bill } = await supabase
     .from("bills")
-    .select("id, organization_id, bill_number, status")
+    .select("id, organization_id, bill_number, status, currency")
     .eq("id", bill_id)
     .maybeSingle();
 
@@ -61,14 +66,27 @@ export async function POST(req: NextRequest) {
   // transaction's own amount and account, not client-supplied values),
   // posting and the bill status update all happen in one transaction with
   // the bill row locked — see 20260101000036_record_payments.sql.
-  const { data, error } = await supabase.rpc("record_bill_payment", {
-    p_bill_id: bill_id,
-    p_payment_date: payment_date,
-    p_amount: amount ?? null,
-    p_payment_account_id: payment_account_id ?? null,
-    p_ap_account_id: apAccount.id,
-    p_bank_transaction_id: bank_transaction_id ?? null,
-  });
+  // A foreign bill's payment also books the realized exchange gain or loss
+  // (20260101000104_multicurrency_polish.sql).
+  const { data, error } = bill.currency
+    ? await supabase.rpc("record_foreign_bill_payment", {
+        p_bill_id: bill_id,
+        p_payment_date: payment_date,
+        p_foreign_amount: body.foreign_amount ?? null,
+        p_exchange_rate: body.exchange_rate ?? null,
+        p_payment_account_id: payment_account_id ?? null,
+        p_ap_account_id: apAccount.id,
+        p_fx_account_id: body.fx_account_id ?? null,
+        p_bank_transaction_id: bank_transaction_id ?? null,
+      })
+    : await supabase.rpc("record_bill_payment", {
+        p_bill_id: bill_id,
+        p_payment_date: payment_date,
+        p_amount: amount ?? null,
+        p_payment_account_id: payment_account_id ?? null,
+        p_ap_account_id: apAccount.id,
+        p_bank_transaction_id: bank_transaction_id ?? null,
+      });
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });

@@ -14,6 +14,8 @@ interface RawInvoice {
   status: "open" | "partial" | "paid" | "void";
   tax_rate: number;
   tax_amount: number;
+  currency: string | null;
+  exchange_rate: number | null;
   customers: { name: string; email: string | null; billing_address: string | null } | null;
   invoice_lines: {
     description: string | null;
@@ -43,7 +45,7 @@ export default async function InvoiceDetailPage({
     supabase
       .from("invoices")
       .select(
-        "id, customer_id, invoice_number, invoice_date, due_date, status, tax_rate, tax_amount, customers(name, email, billing_address), invoice_lines(description, quantity, unit_price, amount), invoice_payments(amount), invoice_taxes(name, rate, amount)",
+        "id, customer_id, invoice_number, invoice_date, due_date, status, tax_rate, tax_amount, currency, exchange_rate, customers(name, email, billing_address), invoice_lines(description, quantity, unit_price, amount), invoice_payments(amount), invoice_taxes(name, rate, amount)",
       )
       .eq("id", id)
       .eq("organization_id", orgId)
@@ -81,6 +83,11 @@ export default async function InvoiceDetailPage({
       total={total}
       remaining={Math.round((total - paid) * 100) / 100}
       notes={notes}
+      foreign={
+        typedInvoice.currency && typedInvoice.exchange_rate
+          ? { currency: typedInvoice.currency, rate: Number(typedInvoice.exchange_rate) }
+          : null
+      }
     />
   );
 }

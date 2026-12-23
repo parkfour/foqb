@@ -6,6 +6,12 @@ import { formatAccountLabel } from "@/lib/accounts/format";
 import { useBookToday } from "@/components/providers/book-clock-provider";
 import { TimezoneChangeNotice } from "@/components/ui/timezone-change-notice";
 import { useMoney } from "@/components/providers/book-currency-provider";
+import {
+  ForeignPaymentFields,
+  emptyForeignPayment,
+  foreignPaymentBody,
+  type FxAccountOption,
+} from "@/components/fx/foreign-payment-fields";
 
 interface VendorOption {
   id: string;
@@ -13,6 +19,9 @@ interface VendorOption {
 }
 
 interface BillOption {
+  // Kept in another currency: its code and the rate it was booked at.
+  currency?: string | null;
+  exchangeRate?: number | null;
   id: string;
   billNumber: string;
   vendorId: string;
@@ -38,12 +47,15 @@ export function MakePaymentForm({
   accounts,
   bankTransactions,
   showAccountCodes = true,
+  fxAccounts = [],
 }: {
   vendors: VendorOption[];
   bills: BillOption[];
   accounts: AccountOption[];
   bankTransactions: BankTransactionOption[];
   showAccountCodes?: boolean;
+  // Revenue and expense accounts, for a foreign payment's exchange gain or loss.
+  fxAccounts?: FxAccountOption[];
 }) {
   const formatCurrency = useMoney();
   const router = useRouter();
@@ -56,6 +68,7 @@ export function MakePaymentForm({
   const [paymentDate, setPaymentDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [foreign, setForeign] = useState(() => emptyForeignPayment(fxAccounts));
 
   const vendorBills = useMemo(
     () => bills.filter((bill) => bill.vendorId === vendorId),
@@ -74,7 +87,8 @@ export function MakePaymentForm({
     event.preventDefault();
     setError(null);
 
-    if (!billId || !amount || (!bankTransactionId && !paymentAccountId)) {
+    const isForeign = Boolean(selectedBill?.currency);
+    if (!billId || (!amount && !isForeign) || (!bankTransactionId && !paymentAccountId)) {
       setError("Bill, amount, and a payment account or matched bank transaction are required");
       return;
     }
@@ -91,6 +105,7 @@ export function MakePaymentForm({
           amount: Number(amount),
           payment_account_id: paymentAccountId || null,
           bank_transaction_id: bankTransactionId || null,
+          ...(isForeign ? foreignPaymentBody(foreign, Boolean(bankTransactionId)) : {}),
         }),
       });
 
@@ -176,17 +191,30 @@ export function MakePaymentForm({
           </div>
         )}
 
-        <input
-          type="number"
-          step="0.01"
-          min="0"
-          placeholder="Amount"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          required
-          readOnly={Boolean(bankTransactionId)}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm read-only:bg-slate-50"
-        />
+        {selectedBill?.currency && selectedBill.exchangeRate ? (
+          <ForeignPaymentFields
+            currency={selectedBill.currency}
+            documentRate={selectedBill.exchangeRate}
+            remaining={selectedBill.remaining}
+            value={foreign}
+            onChange={setForeign}
+            fxAccounts={fxAccounts}
+            hasBankTransaction={Boolean(bankTransactionId)}
+            showAccountCodes={showAccountCodes}
+          />
+        ) : (
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            placeholder="Amount"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            required
+            readOnly={Boolean(bankTransactionId)}
+            className="rounded-md border border-slate-300 px-3 py-2 text-sm read-only:bg-slate-50"
+          />
+        )}
 
         {!bankTransactionId && (
           <select

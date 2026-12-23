@@ -10,6 +10,11 @@ interface InvoicePaymentRequestBody {
   amount: number;
   deposit_account_id: string;
   bank_transaction_id: string | null;
+  // An invoice in another currency: the amount in it, the rate on the day,
+  // and where the exchange gain or loss goes.
+  foreign_amount?: number;
+  exchange_rate?: number;
+  fx_account_id?: string | null;
 }
 
 export async function POST(req: NextRequest) {
@@ -36,7 +41,7 @@ export async function POST(req: NextRequest) {
 
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("id, organization_id, invoice_number, status, tax_amount")
+    .select("id, organization_id, invoice_number, status, tax_amount, currency")
     .eq("id", invoice_id)
     .maybeSingle();
 
@@ -64,14 +69,27 @@ export async function POST(req: NextRequest) {
   // transaction's own amount and account, not client-supplied values),
   // posting and the invoice status update all happen in one transaction with
   // the invoice row locked — see 20260101000036_record_payments.sql.
-  const { data, error } = await supabase.rpc("record_invoice_payment", {
-    p_invoice_id: invoice_id,
-    p_payment_date: payment_date,
-    p_amount: amount ?? null,
-    p_deposit_account_id: deposit_account_id ?? null,
-    p_ar_account_id: arAccount.id,
-    p_bank_transaction_id: bank_transaction_id ?? null,
-  });
+  // A foreign invoice's payment also books the realized exchange gain or
+  // loss (20260101000104_multicurrency_polish.sql).
+  const { data, error } = invoice.currency
+    ? await supabase.rpc("record_foreign_invoice_payment", {
+        p_invoice_id: invoice_id,
+        p_payment_date: payment_date,
+        p_foreign_amount: body.foreign_amount ?? null,
+        p_exchange_rate: body.exchange_rate ?? null,
+        p_deposit_account_id: deposit_account_id ?? null,
+        p_ar_account_id: arAccount.id,
+        p_fx_account_id: body.fx_account_id ?? null,
+        p_bank_transaction_id: bank_transaction_id ?? null,
+      })
+    : await supabase.rpc("record_invoice_payment", {
+        p_invoice_id: invoice_id,
+        p_payment_date: payment_date,
+        p_amount: amount ?? null,
+        p_deposit_account_id: deposit_account_id ?? null,
+        p_ar_account_id: arAccount.id,
+        p_bank_transaction_id: bank_transaction_id ?? null,
+      });
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });

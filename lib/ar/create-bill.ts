@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { parseDocumentCurrency, type DocumentCurrency } from "@/lib/fx/document-currency";
 import { emitHook } from "@/lib/plugins/hooks";
 import { ensureServerPluginsLoaded } from "@/lib/plugins/server-loader";
 import { findAccountsPayableAccount } from "@/lib/org/control-accounts";
@@ -17,6 +18,9 @@ export interface BillInput {
   // item_id: an item that is stock goes to its inventory account, whatever
   // account_id says, and adds to its count.
   lines: { item_id?: string | null; account_id: string; description: string; quantity: number; unit_price: number }[];
+  // Another currency than the book's (lib/fx/document-currency.ts).
+  currency?: string | null;
+  exchange_rate?: number | null;
   // A class (migration 089) for the expense lines.
   class_id?: string | null;
 }
@@ -29,6 +33,8 @@ export async function createBill(
   createdBy: string | null,
 ): Promise<PostResult> {
   const { organization_id, vendor_id, bill_number, bill_date, due_date, lines } = input;
+  const docCurrency = await documentCurrency(supabase, organization_id, input);
+  if ("error" in docCurrency) return { error: docCurrency.error, status: 400 };
 
   const stock = await fetchStockItems(supabase, organization_id, lines.map((l) => l.item_id ?? null));
   const computedLines = lines.map((line) => ({
@@ -113,6 +119,7 @@ export async function createBill(
     due_date: due_date || null,
     status: "open",
     journal_entry_id: entryId,
+    ...(docCurrency.currency ? docCurrency : {}),
   });
 
   if (billError) {
@@ -148,4 +155,16 @@ export async function createBill(
   });
 
   return { id: billId, journalEntryId: entryId };
+}
+
+// The document's currency, checked against the book's; asked of the
+// database only when one is given.
+async function documentCurrency(
+  supabase: SupabaseClient,
+  organizationId: string,
+  input: { currency?: string | null; exchange_rate?: number | null },
+): Promise<DocumentCurrency | { error: string }> {
+  if (!input.currency) return { currency: null, exchange_rate: null };
+  const { data } = await supabase.from("organizations").select("currency").eq("id", organizationId).maybeSingle();
+  return parseDocumentCurrency(input, (data as { currency: string } | null)?.currency ?? "USD");
 }

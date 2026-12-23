@@ -5,6 +5,8 @@ import { buildPagePdf } from "@/lib/pdf/page-pdf";
 import { shareOrDownloadFile } from "@/lib/pwa/share-or-download";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
 import { useMoney } from "@/components/providers/book-currency-provider";
+import { formatMoney } from "@/lib/money";
+import { toDocumentCurrency } from "@/lib/fx/document-currency";
 
 interface CustomerInfo {
   name: string;
@@ -38,6 +40,8 @@ interface InvoiceDetailProps {
   remaining: number;
   // Printed at the foot, from the book's plugins (a VAT number, "Reverse charge").
   notes?: string[];
+  // An invoice in another currency: its code and the rate it was booked at.
+  foreign?: { currency: string; rate: number } | null;
 }
 
 // The printable area is `max-w-2xl` (42rem) minus `p-8` padding on each
@@ -64,6 +68,7 @@ export function InvoiceDetail({
   total,
   remaining,
   notes = [],
+  foreign = null,
 }: InvoiceDetailProps) {
   const formatCurrency = useMoney();
   const printableRef = useRef<HTMLDivElement>(null);
@@ -226,6 +231,13 @@ export function InvoiceDetail({
             <p className="flex w-48 justify-between border-t border-slate-200 pt-1">
               <span className="text-slate-500">Balance Due</span>
               <span className="font-semibold text-slate-900">{formatCurrency(remaining)}</span>
+            </p>
+          )}
+          {foreign && (
+            <p className="text-xs text-slate-500">
+              In {foreign.currency}: {formatMoney(toDocumentCurrency(total, foreign.rate), foreign.currency)}
+              {status !== "void" ? `, ${formatMoney(toDocumentCurrency(remaining, foreign.rate), foreign.currency)} due` : ""} (at{" "}
+              {foreign.rate})
             </p>
           )}
         </div>

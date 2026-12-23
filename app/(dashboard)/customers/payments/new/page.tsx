@@ -23,6 +23,7 @@ export default async function ReceivePaymentPage() {
     { data: accounts },
     { data: bankTransactions },
     showAccountCodes,
+    { data: fxAccounts },
   ] = await Promise.all([
       supabase
         .from("customers")
@@ -33,7 +34,7 @@ export default async function ReceivePaymentPage() {
       supabase
         .from("invoices")
         .select(
-          "id, invoice_number, customer_id, tax_amount, invoice_lines(amount), invoice_payments(amount)",
+          "id, invoice_number, customer_id, tax_amount, currency, exchange_rate, invoice_lines(amount), invoice_payments(amount)",
         )
         .eq("organization_id", orgId)
         .in("status", ["open", "partial"])
@@ -54,9 +55,18 @@ export default async function ReceivePaymentPage() {
         .gt("amount", 0)
         .order("date", { ascending: false }),
       getUseAccountCodes(orgId),
+      supabase
+        .from("accounts")
+        .select("id, account_number, name")
+        .eq("organization_id", orgId)
+        .eq("is_active", true)
+        .in("type", ["revenue", "expense"])
+        .order("account_number"),
     ]);
 
   interface RawInvoice {
+    currency: string | null;
+    exchange_rate: number | null;
     id: string;
     invoice_number: string;
     customer_id: string;
@@ -75,6 +85,8 @@ export default async function ReceivePaymentPage() {
       invoiceNumber: invoice.invoice_number,
       customerId: invoice.customer_id,
       remaining: Math.round((total - paid) * 100) / 100,
+      currency: invoice.currency,
+      exchangeRate: invoice.exchange_rate === null ? null : Number(invoice.exchange_rate),
     };
   });
 
@@ -85,6 +97,7 @@ export default async function ReceivePaymentPage() {
       accounts={accounts ?? []}
       bankTransactions={bankTransactions ?? []}
       showAccountCodes={showAccountCodes}
+      fxAccounts={fxAccounts ?? []}
     />
   );
 }
