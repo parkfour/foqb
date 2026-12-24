@@ -3,7 +3,12 @@
 What changed in each release of FOQB, for the people using it. Upgrading a
 self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
-## Unreleased (0.9.0 beta)
+## 0.8.8 (pre-beta 5) — 2026-12-24
+
+The fifth pre-release of the 0.9 beta: tags and a rule engine, savings
+goals, expected bills and recurring journal entries, invoices and bills in
+another currency, and a public API. Upgrading applies migrations 102 to
+105; existing categorization rules move to the new rules, unchanged.
 
 - **Tags.** Label journal entries with any number of tags ("Vacation 2026",
   "Reimbursable", "Kitchen remodel") on the Register, Bank Transactions or
@@ -46,6 +51,7 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
   `SUPABASE_JWT_SECRET` ([docs/API.md](docs/API.md)).
 - **Foreign amounts on any line.** A journal line can note what it was in
   another currency (`€42.00 @ 1.08 → $45.36`), shown on the entry.
+- **Security updates** for axios, papaparse and semver.
 
 ## 0.8.7 (pre-beta 4) — 2026-12-13
 
