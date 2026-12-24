@@ -71,7 +71,10 @@ describe("RuleEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save rule" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Add at least one action");
 
-    fireEvent.click(screen.getByRole("button", { name: "Test rule" }));
+    // The buttons stay disabled until the save's transition ends.
+    const testButton = screen.getByRole("button", { name: "Test rule" });
+    await waitFor(() => expect(testButton).toBeEnabled());
+    fireEvent.click(testButton);
     expect(await screen.findByText(/nothing was changed: 1 transaction/)).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "6000 Food" })).toBeInTheDocument();
   });
