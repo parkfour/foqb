@@ -27,11 +27,12 @@ comparison for a general-ledger product like this).
 | Chart of accounts / journal entries | ✅ | ✅ (basic) | ✅ |
 | Bank connection (live feed) | ✅ (Plaid¹ or SimpleFIN) | ❌ — moved to paid Pro ($19/mo) | ✅ |
 | Bank reconciliation | ✅ | not detailed/limited | ✅ |
-| Auto-categorization rules | ✅ | ❌ (Pro only) | ✅ |
+| Auto-categorization rules | ✅ (rule groups with several conditions and actions: split, tag, ignore, transfer; dry run; apply to past transactions) | ❌ (Pro only) | ✅ |
+| Tags | ✅ (on entries and bank transactions; filter reports by tag) | ❌ | ✅ |
 | Invoicing | ✅ (multi-line; several named sales tax rates, each with its own liability account, and a Sales Tax report) | ✅ | ✅ |
 | Estimates, credit memos, customer statements | ✅ | ✅ estimates | ✅ |
 | Emailing invoices to customers | ✅ (plugin, through your own mail server) | ✅ | ✅ |
-| Recurring invoices/bills | ✅ (generated automatically) | ❌ | ❌ (Essentials+) |
+| Recurring invoices/bills | ✅ (generated automatically; recurring journal entries too) | ❌ | ❌ (Essentials+) |
 | Bill entry / accounts payable | ✅ (full AP workflow) | ❌ | ✅ |
 | Partial payments (AR/AP) | ✅ | not detailed | ✅ |
 | Reports: P&L, Balance Sheet, Trial Balance | ✅ all three, plus Cash Flows, General Ledger and P&L by Class | "basic reporting" only | ✅ all three, plus General Ledger |
@@ -44,7 +45,8 @@ comparison for a general-ledger product like this).
 | File attachments (receipts) | ✅ (PDFs and photos, on any entry, bill or bank booking) | ❌ (Pro only) | ✅ |
 | CSV import/export | ✅ | limited | ✅ |
 | Offline support (PWA) | ✅ | ❌ | ❌ |
-| Multi-currency | ✅ (a currency per book, and accounts in other currencies with revaluation) | ❌ | ❌ (Essentials+) |
+| Multi-currency | ✅ (a currency per book; accounts, invoices and bills in other currencies, with revaluation and realized exchange gains) | ❌ | ❌ (Essentials+) |
+| API | ✅ (REST, personal access tokens; [docs/API.md](docs/API.md)) | ❌ | ✅ |
 | 1099-NEC report (contractor vendors, by payment date, card payments left out) | ✅ | ❌ | ✅ |
 | Mileage / time tracking | ✅ (IRS rate by trip date; unbilled hours to an invoice) | ❌ | ✅ |
 | Payroll | ⚠️ US plugin, to check with a tax professional; files nothing | ❌ (paid add-on) | ❌ (paid add-on) |
@@ -90,7 +92,8 @@ books beside the business, under one login.
 An organization can also be a **household**: the same ledger and bank feed,
 with a net worth page whose every figure opens what's behind it, a
 checkbook-style register with split transactions, a monthly budget (with
-rollover, or zero-based envelopes), investment holdings at market value,
+rollover, or zero-based envelopes), savings goals, expected bills with a
+month-end projection, investment holdings at market value,
 recurring charges found in the bank feed, a list of properties, and accounts
 tagged with Form 1040 lines
 (Schedule E per rental). Run your

@@ -102,7 +102,9 @@ demonstrates the dual-deploy shape, just the pattern for adding it back.
 one per account — two instances each needing two maintenance jobs (expiring
 unclaimed member accounts, cleaning up old rate-limit records) blows past
 that immediately. Rather than needing a paid plan or a second scheduling
-service, both jobs piggyback on real request traffic instead
+service, these jobs (and the newer ones: SimpleFIN sync, recurring
+invoices, bills and journal entries, plugin events, and clearing the API's
+day-old Idempotency-Keys) piggyback on real request traffic instead
 (`lib/cron/piggyback.ts`, invoked from `lib/supabase/middleware.ts` via
 `next/server`'s `after()` so it never adds latency to the response). Each
 job atomically claims its own run (`claim_cron_run` in

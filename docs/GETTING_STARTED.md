@@ -65,7 +65,9 @@ mark it as a transfer between your own accounts. FOQB writes the
 double-entry bookkeeping for you.
 
 To avoid categorizing the same payee every month, add a **Rule**. Rules
-categorize matching transactions as they arrive. You can change a category
+categorize matching transactions as they arrive, and can also split them,
+tag them or book them as transfers; **Test rule** shows what one would do
+first. You can change a category
 later, even after reconciling. The old entry is voided rather than
 deleted, so the change stays on record.
 
