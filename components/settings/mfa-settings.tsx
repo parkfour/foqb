@@ -83,7 +83,9 @@ export function MfaSettings({ factor }: { factor: { id: string } | null }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-1 text-sm font-semibold text-slate-900">Two-Factor Authentication</h2>
-      <p className="text-xs text-slate-500">Not enabled.</p>
+      <p className="text-xs text-slate-500">
+        Not enabled. Turning it on revokes any API tokens you have; make new ones afterwards.
+      </p>
       <button
         type="button"
         disabled={isEnrolling}

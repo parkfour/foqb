@@ -600,6 +600,8 @@ limit, so give books sharing a key the same one.
 
 ### Zillow
 
+**Experimental:** not yet tried against a live provider's reply.
+
 Zillow has no public API, so an instance
 that wants Zestimates subscribes to a property-data API that returns one
 (the unofficial Zillow APIs on RapidAPI, for example) and names it in

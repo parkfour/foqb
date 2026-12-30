@@ -18,7 +18,7 @@ import {
 } from "@/app/(dashboard)/transactions/actions";
 import { createAccountQuickAction } from "@/app/(dashboard)/accounts/actions";
 import { useMoney } from "@/components/providers/book-currency-provider";
-import type { ClassOption } from "@/components/classes/class-select";
+import { ClassSelect, type ClassOption } from "@/components/classes/class-select";
 import { formatMoney } from "@/lib/money";
 import { EntryTags } from "@/components/tags/entry-tags";
 import type { TagOption } from "@/lib/tags";
@@ -156,6 +156,8 @@ export function TransactionRegister({
   const [payeePrompt, setPayeePrompt] = useState<PayeePrompt | null>(null);
   const [accounts, setAccounts] = useState<RegisterAccount[]>(initialAccounts);
   const [newAccount, setNewAccount] = useState<NewAccountForm | null>(null);
+  // The class picked for a row, by its id; saved with the category.
+  const [rowClasses, setRowClasses] = useState<Record<string, string>>({});
   const [searchTerm, setSearchTerm] = useState("");
   const router = useRouter();
   const [accountFilter, setAccountFilter] = useState<string>(account);
@@ -264,10 +266,14 @@ export function TransactionRegister({
       return;
     }
     const accountName = newAccountName ?? accounts.find((a) => a.id === newAccountId)?.name ?? "Categorized";
+    const classId = rowClasses[tx.id];
     const saved = await applyChange(
       tx,
       { ...tx, categorized: true, category_id: newAccountId, category_name: accountName },
-      () => onSplitSave(tx.id, [{ account_id: newAccountId, amount: Math.abs(tx.amount) }]),
+      () =>
+        onSplitSave(tx.id, [
+          { account_id: newAccountId, amount: Math.abs(tx.amount), ...(classId ? { class_id: classId } : {}) },
+        ]),
     );
     if (saved && tx.name) {
       setPayeePrompt({ transactionId: tx.id, accountId: newAccountId, accountName, text: tx.name });
@@ -613,24 +619,34 @@ export function TransactionRegister({
                           Split
                         </span>
                       ) : canWrite && !tx.categorized ? (
-                        <select
-                          aria-label={`Category for ${tx.name || tx.id}`}
-                          value={tx.category_id || ""}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            handleCategorySelect(tx, e.target.value);
-                          }}
-                          className="w-full rounded border border-slate-200 bg-white py-0.5 text-xs text-slate-800 hover:border-slate-400 focus:border-slate-500 focus:outline-none"
-                        >
-                          <option value="">{tx.category_name || "Uncategorized"}</option>
-                          {accounts.map((acc) => (
-                            <option key={acc.id} value={acc.id}>
-                              {acc.account_number ? `${acc.account_number} — ` : ""}
-                              {acc.name}
-                            </option>
-                          ))}
-                          <option value={NEW_ACCOUNT}>+ New account…</option>
-                        </select>
+                        <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                          {/* First: picking the category books the row. */}
+                          <ClassSelect
+                            classes={classes}
+                            value={rowClasses[tx.id] ?? ""}
+                            onChange={(classId) => setRowClasses((prev) => ({ ...prev, [tx.id]: classId }))}
+                            label={`Class for ${tx.name || tx.id}`}
+                            className="max-w-[7rem] rounded border border-slate-200 bg-white py-0.5 text-xs text-slate-800 hover:border-slate-400 focus:border-slate-500 focus:outline-none"
+                          />
+                          <select
+                            aria-label={`Category for ${tx.name || tx.id}`}
+                            value={tx.category_id || ""}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              handleCategorySelect(tx, e.target.value);
+                            }}
+                            className="w-full rounded border border-slate-200 bg-white py-0.5 text-xs text-slate-800 hover:border-slate-400 focus:border-slate-500 focus:outline-none"
+                          >
+                            <option value="">{tx.category_name || "Uncategorized"}</option>
+                            {accounts.map((acc) => (
+                              <option key={acc.id} value={acc.id}>
+                                {acc.account_number ? `${acc.account_number} — ` : ""}
+                                {acc.name}
+                              </option>
+                            ))}
+                            <option value={NEW_ACCOUNT}>+ New account…</option>
+                          </select>
+                        </span>
                       ) : (
                         <span className="flex items-center gap-2">
                           {canWrite && tx.categorized && !tx.recategorize_blocker ? (

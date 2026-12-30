@@ -3,6 +3,10 @@
 A multi-tenant, double-entry accounting PWA built on Next.js and Supabase. Free
 to run yourself, open source (AGPL-3.0), no per-seat pricing.
 
+**Status: beta (0.9).** The features planned for 1.0 are in; what's left is
+fixing what people find. Keep backups, and see the [changelog](CHANGELOG.md)
+for what each release changed and its known limits.
+
 Try it at <https://foqb.parkfour.com>, a public demo that's erased every 6
 hours.
 

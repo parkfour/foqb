@@ -77,7 +77,9 @@ export async function authenticate(authorization: string | null, method: string,
 
 // A database client acting as the user. The token counts as a second
 // factor (it could only be made from a session that passed one, when the
-// user has one), so it carries aal2.
+// user has one, and turning one on in Settings revokes the tokens made
+// before it), so it carries aal2. A factor enrolled straight through
+// Supabase Auth's API doesn't revoke them.
 export async function mintUserJwt(userId: string, secret: string, now = new Date()): Promise<string> {
   const iat = Math.floor(now.getTime() / 1000);
   return new SignJWT({ role: "authenticated", aal: "aal2" })

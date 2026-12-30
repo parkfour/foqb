@@ -33,6 +33,12 @@ do (**read** for GET, **write** for everything else) and when it expires (30
 or 90 days, a year, or never). The token (`foqb_pat_…`) is shown once; only
 its SHA-256 hash is kept. Revoke it there at any time. If you have a second
 factor, making a token asks for it; the token then stands in for it.
+Turning a second factor on revokes the tokens you had, since they were made
+without it: make new ones afterwards.
+
+A token reaches every book you belong to. For one that can only see one
+book, make a separate sign-in, invite it to that book (as a viewer, if
+reading is enough), and make the token there.
 
 ```sh
 curl -H "Authorization: Bearer foqb_pat_…" https://your.foqb/api/v1/organizations
@@ -60,7 +66,9 @@ the app. The server's own key (service role) is never used for the request
 - Writes may send `Idempotency-Key: <anything unique>`. Sending the same
   request again with the same key within a day returns the first answer
   (with `Idempotent-Replayed: true`) instead of doing it twice; the same key
-  with a different request is `422 idempotency_key_reused`.
+  with a different request is `422 idempotency_key_reused`. After a 5xx the
+  key is free again, so the request can be retried with it; check first
+  that nothing was booked.
 
 ## Endpoints
 

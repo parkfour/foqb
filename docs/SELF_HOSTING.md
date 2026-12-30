@@ -212,6 +212,7 @@ codebase, and can be answered directly:
 - Audit logging of account/org changes.
 - Optional TOTP two-factor authentication (Settings → Two-Factor
   Authentication), backed by Supabase Auth's native MFA — no custom crypto.
+  Turning it on revokes the user's existing API tokens.
 - A published, honest security policy (`/security`) and privacy policy
   (`/privacy`) a reviewer can actually read, since they won't have access to
   your private repo.

@@ -58,6 +58,18 @@ export async function verifyMfaEnrollment(
     return { error: error.message };
   }
 
+  // An API token stands in for the second factor (lib/api/auth.ts), so
+  // those made before there was one can't stay.
+  const { error: revokeError } = await supabase
+    .from("user_api_tokens")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("user_id", user?.id ?? "")
+    .is("revoked_at", null);
+  if (revokeError) {
+    console.error("Couldn't revoke API tokens after MFA enrollment", revokeError);
+    return { error: "Two-factor authentication is on, but your API tokens couldn't be revoked. Reload and revoke them under API tokens." };
+  }
+
   revalidatePath("/settings");
   return { error: null };
 }

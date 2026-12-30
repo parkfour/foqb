@@ -77,6 +77,10 @@ lifts that, as for webhooks and mail servers).
   which offers a "contains" payee rule after each one you categorize.
   Rules made before 0.9 were carried over as they were, each in a
   "Categorization rules" group and stopping at its first match.
+- **Classes.** In a book with classes, each uncategorized row on the
+  Register has a class list beside its category list. Pick the class first:
+  picking the category books the row, class included. A payee rule offered
+  afterwards sets only the category; add "set a class" to it on Rules.
 - **Tags** (`/tags`) label journal entries, any number on one: tag a booked
   row on the Register, Bank Transactions or Journal Entries, or let a rule
   do it. Each of those pages, the Income Statement, the General Ledger and

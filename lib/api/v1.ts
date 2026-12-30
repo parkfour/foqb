@@ -140,10 +140,17 @@ async function idempotent(
     return NextResponse.json(seen.response, { status: seen.status, headers: { "Idempotent-Replayed": "true" } });
   }
 
-  const response = await execute();
+  // After a crash or a 5xx, let it be tried again.
+  const release = () => admin.from("api_idempotency_keys").delete().eq("user_id", userId).eq("key", key);
+  let response: NextResponse;
+  try {
+    response = await execute();
+  } catch (e) {
+    await release();
+    throw e;
+  }
   if (response.status >= 500) {
-    // Let it be tried again.
-    await admin.from("api_idempotency_keys").delete().eq("user_id", userId).eq("key", key);
+    await release();
     return response;
   }
   await admin

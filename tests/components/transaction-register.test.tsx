@@ -144,6 +144,29 @@ describe("TransactionRegister", () => {
     );
   });
 
+  it("puts the class picked for a row on its category line, and offers none without classes", async () => {
+    const onSplitSave = vi.fn(ok);
+    const { unmount } = render(<TransactionRegister transactions={mockTransactions} accounts={mockAccounts} />);
+    expect(screen.queryByLabelText("Class for Target Store")).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <TransactionRegister
+        transactions={mockTransactions}
+        accounts={mockAccounts}
+        classes={[{ id: "class-north", name: "North" }]}
+        onSplitSave={onSplitSave}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Class for Target Store"), { target: { value: "class-north" } });
+    expect(onSplitSave).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Category for Target Store"), { target: { value: "acc-groceries" } });
+
+    await waitFor(() =>
+      expect(onSplitSave).toHaveBeenCalledWith("tx-3", [{ account_id: "acc-groceries", amount: 85.25, class_id: "class-north" }]),
+    );
+  });
+
   it("re-opens a categorized transaction, but not a reconciled one", async () => {
     const onReopen = vi.fn().mockResolvedValue({ success: true });
     render(<TransactionRegister transactions={mockTransactions} accounts={mockAccounts} onReopen={onReopen} />);

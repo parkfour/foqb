@@ -76,7 +76,8 @@ what, how access is granted, authenticated, reviewed and removed.
     Documented exceptions use their own authenticator MFA.
   - Application users can enable TOTP two-factor authentication. Once a
     user has, the database itself refuses access from their session until
-    the second factor is completed.
+    the second factor is completed, and API tokens they made before are
+    revoked.
 - **Offboarding.** To remove someone's access:
   1. Suspend their identity-provider account. This ends their sign-in to
      every system that uses it, and stops mail delivery for account

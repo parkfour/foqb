@@ -141,6 +141,19 @@ describe("apiRoute", () => {
     expect(other.status).toBe(422);
     expect(run).toHaveBeenCalledTimes(1);
   });
+
+  it("frees the Idempotency-Key when the request crashes, so it can be sent again", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const mock = admin(tokenRow(), { api_idempotency_keys: { insert: ok(null), update: ok(null), delete: ok(null) } });
+    const route = apiRoute(async () => {
+      throw new Error("connection reset");
+    });
+    const res = await route(request("POST", "/x", { a: 1 }, { "idempotency-key": "k2" }));
+    expect(res.status).toBe(500);
+    expect(mock.tables.api_idempotency_keys.delete).toHaveBeenCalledTimes(1);
+    expect(mock.tables.api_idempotency_keys.update).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
 });
 
 describe("POST /api/v1/journal-entries", () => {
