@@ -3,6 +3,43 @@
 What changed in each release of FOQB, for the people using it. Upgrading a
 self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
+## 0.9.0 (beta) — 2026-12-30
+
+The first beta. FOQB now has what 1.0 is meant to have, for business and
+household books; from here to 1.0 the work is fixing what people find. This
+release closes a gap in API tokens and finishes two loose ends. There are no
+new database migrations since 0.8.8; upgrading from 0.8.7 applies 102 to 105.
+
+- **Turning on two-factor revokes your API tokens.** A token stands in for
+  the second factor, so one made before you had it kept full access
+  afterwards. Now turning two-factor on revokes the tokens you had; make new
+  ones after. **If you made a token on 0.8.8 and turned two-factor on later,
+  revoke that token yourself** under Settings → API tokens.
+- **Classes on the Register.** In a book with classes, an uncategorized
+  transaction has a class list beside its category list, so a class no
+  longer needs Split.
+- **API retries after a crash.** A write that crashed on the server left its
+  `Idempotency-Key` marked as still running, and retries were refused for
+  about a day. The key is now freed.
+
+New since the 0.8.0 alpha: values for properties and other assets,
+statements emailed as PDF, reconciliation reminders, a reworked dashboard and
+menu, tags, rules with several conditions and actions, savings goals,
+expected bills, recurring journal entries, invoices and bills in another
+currency, and a public API. The entries below have the details.
+
+Known limits in this beta:
+
+- Attached receipts and documents aren't in an organization's backup file.
+  Back up the database too ([docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)).
+- Amounts on an invoice or bill in another currency are entered in the
+  book's currency.
+- An API token reaches every book you belong to; it can't be limited to one.
+  The API can't yet record payments, categorize the bank feed, or edit or
+  delete rules ([docs/API.md](docs/API.md)).
+- The month-end projection on Cash Flow doesn't count income still to come.
+- Zillow estimates are experimental: not yet tried against a live provider.
+
 ## 0.8.8 (pre-beta 5) — 2026-12-24
 
 The fifth pre-release of the 0.9 beta: tags and a rule engine, savings
