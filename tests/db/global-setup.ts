@@ -173,7 +173,7 @@ function isRunningInContainer(): boolean {
 }
 
 export default async function setup(project: TestProject) {
-  spawnSync("docker", ["rm", "-f", CONTAINER_NAME], { stdio: "ignore" });
+  spawnSync("docker", ["rm", "-fv", CONTAINER_NAME], { stdio: "ignore" });
 
   const nested = isRunningInContainer();
 
@@ -218,7 +218,7 @@ export default async function setup(project: TestProject) {
     runPsql(connectionString, GRANTS_SQL);
 
     // Started once the schema is in, so its schema cache has it all.
-    spawnSync("docker", ["rm", "-f", REST_CONTAINER_NAME], { stdio: "ignore" });
+    spawnSync("docker", ["rm", "-fv", REST_CONTAINER_NAME], { stdio: "ignore" });
     pullWithRetries(REST_IMAGE);
     execFileSync("docker", [
       "run", "-d", "--name", REST_CONTAINER_NAME,
@@ -233,7 +233,7 @@ export default async function setup(project: TestProject) {
     ]);
     await waitForRest(restUrl);
   } catch (error) {
-    spawnSync("docker", ["rm", "-f", REST_CONTAINER_NAME, CONTAINER_NAME], { stdio: "ignore" });
+    spawnSync("docker", ["rm", "-fv", REST_CONTAINER_NAME, CONTAINER_NAME], { stdio: "ignore" });
     throw error;
   }
 
@@ -242,7 +242,7 @@ export default async function setup(project: TestProject) {
   project.provide("jwtSecret", JWT_SECRET);
 
   return async () => {
-    spawnSync("docker", ["rm", "-f", REST_CONTAINER_NAME, CONTAINER_NAME], { stdio: "ignore" });
+    spawnSync("docker", ["rm", "-fv", REST_CONTAINER_NAME, CONTAINER_NAME], { stdio: "ignore" });
   };
 }
 

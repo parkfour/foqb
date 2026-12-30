@@ -72,7 +72,7 @@ async function figures(client, orgs) {
 }
 
 async function main() {
-  spawnSync("docker", ["rm", "-f", CONTAINER], { stdio: "ignore" });
+  spawnSync("docker", ["rm", "-fv", CONTAINER], { stdio: "ignore" });
   execFileSync("docker", ["run", "-d", "--name", CONTAINER, "-e", "POSTGRES_PASSWORD=postgres", "-p", `${PORT}:5432`, "postgres:16-alpine"], { stdio: "ignore" });
   for (let i = 0; ; i++) {
     const c = new pg.Client({ connectionString: url });
@@ -203,7 +203,7 @@ try {
   failures.push(String(err));
   console.error(err);
 } finally {
-  spawnSync("docker", ["rm", "-f", CONTAINER], { stdio: "ignore" });
+  spawnSync("docker", ["rm", "-fv", CONTAINER], { stdio: "ignore" });
   rmSync(work, { recursive: true, force: true });
 }
 console.log(failures.length ? `\n${failures.length} failed` : "\nThe upgrade from " + tag + " checks out.");

@@ -33,7 +33,7 @@ describe("audit log", () => {
 
     await client.query("RESET ROLE");
     const { rows } = await client.query(
-      "select action, changed_by, old_data, new_data from audit_log where table_name = 'accounts' and row_id = $1 order by changed_at",
+      "select action, changed_by, old_data, new_data from audit_log where table_name = 'accounts' and row_id = $1 order by changed_at, action", // one transaction, one time
       [accountId],
     );
 

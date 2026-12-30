@@ -67,8 +67,8 @@ export function ApplyRulesPanel({
         Runs the rules over transactions already in the feed. Rows in a locked period, matched to a payment or part of a
         transfer are left as they are.
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <select aria-label="Which rules" value={ruleId} onChange={(e) => { setRuleId(e.target.value); setPreview(null); setResult(null); }} className={input}>
+      <div className="flex flex-wrap items-center gap-3">
+        <select aria-label="Which rules" value={ruleId} onChange={(e) => { setRuleId(e.target.value); setPreview(null); setResult(null); }} className={`${input} max-w-full sm:max-w-xs`}>
           <option value="">All active rules</option>
           {rules.map((r) => (
             <option key={r.id} value={r.id}>{r.label}</option>
@@ -82,7 +82,7 @@ export function ApplyRulesPanel({
           To
           <input type="date" aria-label="To" value={filter.end ?? ""} onChange={(e) => change({ end: e.target.value })} className={input} />
         </label>
-        <select aria-label="Bank account" value={filter.bankAccountId ?? ""} onChange={(e) => change({ bankAccountId: e.target.value })} className={input}>
+        <select aria-label="Bank account" value={filter.bankAccountId ?? ""} onChange={(e) => change({ bankAccountId: e.target.value })} className={`${input} max-w-full sm:max-w-xs`}>
           <option value="">Every bank account</option>
           {bankAccounts.map((a) => (
             <option key={a.id} value={a.id}>{a.label}</option>

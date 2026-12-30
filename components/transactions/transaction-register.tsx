@@ -619,14 +619,14 @@ export function TransactionRegister({
                           Split
                         </span>
                       ) : canWrite && !tx.categorized ? (
-                        <span className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <span className="flex flex-col gap-1" onClick={(e) => e.stopPropagation()}>
                           {/* First: picking the category books the row. */}
                           <ClassSelect
                             classes={classes}
                             value={rowClasses[tx.id] ?? ""}
                             onChange={(classId) => setRowClasses((prev) => ({ ...prev, [tx.id]: classId }))}
                             label={`Class for ${tx.name || tx.id}`}
-                            className="max-w-[7rem] rounded border border-slate-200 bg-white py-0.5 text-xs text-slate-800 hover:border-slate-400 focus:border-slate-500 focus:outline-none"
+                            className="w-full rounded border border-slate-200 bg-white py-0.5 text-xs text-slate-800 hover:border-slate-400 focus:border-slate-500 focus:outline-none"
                           />
                           <select
                             aria-label={`Category for ${tx.name || tx.id}`}

@@ -54,6 +54,7 @@ export function CreateOrgForm() {
         </div>
         <input
           name="name"
+          autoComplete="off"
           placeholder="Organization name"
           required
           className="rounded-md border border-slate-300 px-3 py-2 text-sm"
@@ -71,6 +72,7 @@ export function CreateOrgForm() {
             id="recoverySecret"
             name="recoverySecret"
             type="password"
+            autoComplete="new-password"
             placeholder="At least 8 characters"
             required
             minLength={8}
@@ -79,6 +81,7 @@ export function CreateOrgForm() {
           <input
             name="recoverySecretConfirm"
             type="password"
+            autoComplete="new-password"
             placeholder="Confirm secret"
             required
             minLength={8}

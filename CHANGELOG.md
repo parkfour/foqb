@@ -7,7 +7,7 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
 The first beta. FOQB now has what 1.0 is meant to have, for business and
 household books; from here to 1.0 the work is fixing what people find. This
-release closes a gap in API tokens and finishes two loose ends. There are no
+release closes a gap in API tokens and finishes a few loose ends. There are no
 new database migrations since 0.8.8; upgrading from 0.8.7 applies 102 to 105.
 
 - **Turning on two-factor revokes your API tokens.** A token stands in for
@@ -16,11 +16,15 @@ new database migrations since 0.8.8; upgrading from 0.8.7 applies 102 to 105.
   ones after. **If you made a token on 0.8.8 and turned two-factor on later,
   revoke that token yourself** under Settings → API tokens.
 - **Classes on the Register.** In a book with classes, an uncategorized
-  transaction has a class list beside its category list, so a class no
+  transaction has a class list above its category list, so a class no
   longer needs Split.
 - **API retries after a crash.** A write that crashed on the server left its
   `Idempotency-Key` marked as still running, and retries were refused for
   about a day. The key is now freed.
+- **Small fixes.** The browser no longer fills your email and saved password
+  into a new organization's name and owner-removal secret. On a narrow
+  window, the chart of accounts scrolls instead of running off its card, and
+  the dates under Apply to past transactions no longer overlap.
 
 New since the 0.8.0 alpha: values for properties and other assets,
 statements emailed as PDF, reconciliation reminders, a reworked dashboard and

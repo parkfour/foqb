@@ -78,7 +78,7 @@ lifts that, as for webhooks and mail servers).
   Rules made before 0.9 were carried over as they were, each in a
   "Categorization rules" group and stopping at its first match.
 - **Classes.** In a book with classes, each uncategorized row on the
-  Register has a class list beside its category list. Pick the class first:
+  Register has a class list above its category list. Pick the class first:
   picking the category books the row, class included. A payee rule offered
   afterwards sets only the category; add "set a class" to it on Rules.
 - **Tags** (`/tags`) label journal entries, any number on one: tag a booked

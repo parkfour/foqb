@@ -370,6 +370,7 @@ export default async function SettingsPage({
                         {isGuardedOwner && (
                           <input
                             type="password"
+                            autoComplete="new-password"
                             name="secret"
                             placeholder="Owner-removal secret"
                             className="w-36 rounded-md border border-slate-300 px-2 py-1 text-xs"
@@ -397,6 +398,7 @@ export default async function SettingsPage({
                         {isGuardedOwner && (
                           <input
                             type="password"
+                            autoComplete="new-password"
                             name="secret"
                             placeholder="Owner-removal secret"
                             className="w-36 rounded-md border border-slate-300 px-2 py-1 text-xs"
@@ -445,6 +447,7 @@ export default async function SettingsPage({
                 <input type="hidden" name="organizationId" value={orgId} />
                 <input
                   type="password"
+                  autoComplete="new-password"
                   name="secret"
                   placeholder="At least 8 characters"
                   minLength={8}
@@ -453,6 +456,7 @@ export default async function SettingsPage({
                 />
                 <input
                   type="password"
+                  autoComplete="new-password"
                   name="secretConfirm"
                   placeholder="Confirm secret"
                   minLength={8}
