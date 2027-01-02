@@ -5,7 +5,7 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
 ## Unreleased
 
-Upgrading applies migration 106.
+Upgrading applies migrations 106 and 107.
 
 - **A receipt stays with its transaction.** Changing the category of a
   categorized bank transaction, or re-opening it and categorizing it again,
@@ -15,8 +15,15 @@ Upgrading applies migration 106.
   which booked an entry that cancelled itself out.
 - **More of the API** ([docs/API.md](docs/API.md)): categorize, split, ignore
   and re-open bank transactions; list, upload, download and delete
-  attachments; net worth and income summary reports. A report on a book that
-  isn't yours now answers 403 instead of 400.
+  attachments; net worth and income summary reports; classes, customers,
+  vendors and items; invoice and bill payments and voiding; and who a token
+  belongs to. Its OpenAPI description now says what each record holds. A
+  report on a book that isn't yours now answers 403 instead of 400.
+- **Paying an invoice or bill from an account in another currency is
+  refused.** Matching a EUR 100 bank transaction to a $100 invoice marked it
+  paid, but moved receivables by the converted amount. This didn't affect
+  invoices and bills that are themselves in another currency. A payment
+  matched that way before this is still booked as it was.
 
 ## 0.9.0 (beta) — 2026-12-30
 

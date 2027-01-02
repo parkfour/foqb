@@ -31,6 +31,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 
+// A real day, not just the shape of one (2026-02-30).
+export function isDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
+}
+
 export function badRequest(message: string, details?: unknown): ApiError {
   return new ApiError(400, "invalid_request", message, details);
 }
@@ -44,6 +51,7 @@ export function fromDatabase(error: { code?: string; message: string }): ApiErro
   if (error.code === "42501" || /row-level security|^Not one of your books$|^You can't change this transaction$/.test(error.message)) {
     return forbidden();
   }
+  if (error.code === "23505") return new ApiError(409, "already_exists", "There's already one like that in this book");
   return new ApiError(400, "rejected", error.message);
 }
 

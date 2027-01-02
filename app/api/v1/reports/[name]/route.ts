@@ -1,15 +1,9 @@
 import { ApiError } from "@/lib/api/auth";
-import { apiRoute, badRequest, forbidden, fromDatabase, isUuid } from "@/lib/api/v1";
+import { apiRoute, badRequest, forbidden, fromDatabase, isDate, isUuid } from "@/lib/api/v1";
 import { calculateHouseholdNetWorth, fetchNetWorthHistory, withTodaysPoint } from "@/lib/net-worth/engine";
 import { instanceTimezone } from "@/lib/org/book-clock";
 import { localDate } from "@/lib/time/book-time";
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-// A real day, not just the shape of one (2026-02-30).
-const isDate = (value: string) => {
-  const parsed = DATE.test(value) ? new Date(`${value}T00:00:00Z`) : null;
-  return parsed !== null && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
-};
 const round = (n: number) => Math.round(n * 100) / 100;
 
 interface IncomeRow {

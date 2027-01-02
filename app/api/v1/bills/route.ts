@@ -1,26 +1,10 @@
 import { ApiError } from "@/lib/api/auth";
-import { apiRoute, fromDatabase, listResult } from "@/lib/api/v1";
+import { listDocuments } from "@/lib/api/documents";
+import { apiRoute } from "@/lib/api/v1";
 import { createBill, type BillInput } from "@/lib/ar/create-bill";
 
-// GET /api/v1/bills?organization_id=&status=
-export const GET = apiRoute(async (ctx) => {
-  const page = ctx.page();
-  let query = ctx.caller.supabase
-    .from("bills")
-    .select(
-      "id, vendor_id, bill_number, bill_date, due_date, status, currency, exchange_rate, journal_entry_id, bill_lines(item_id, account_id, description, quantity, unit_price, amount), bill_payments(id, payment_date, amount, foreign_amount, exchange_rate)",
-      { count: "exact" },
-    )
-    .eq("organization_id", ctx.orgId())
-    .order("bill_date", { ascending: false })
-    .order("id")
-    .range(page.offset, page.offset + page.limit - 1);
-  const status = ctx.query("status");
-  if (status) query = query.eq("status", status);
-  const { data, error, count } = await query;
-  if (error) throw fromDatabase(error);
-  return listResult(data, count, page);
-});
+// GET /api/v1/bills?organization_id=&status=&vendor_id=
+export const GET = listDocuments("bill");
 
 // POST /api/v1/bills { organization_id, vendor_id, bill_number, bill_date,
 // due_date?, lines[], class_id?, currency?, exchange_rate? }

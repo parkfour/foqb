@@ -10,15 +10,20 @@ const paging = [
 const q = (name: string, schema: Record<string, unknown> = { type: "string" }, required = false) => ({ name, in: "query", required, schema });
 const idem = { name: "Idempotency-Key", in: "header", schema: { type: "string", maxLength: 255 } };
 const path = (name: string) => ({ name, in: "path", required: true, schema: { type: "string" } });
-const ok = (description: string, list = false) => ({
+// { data, meta? }, with what data is when `item` names a schema.
+const data = (item?: string) =>
+  item ? { type: "object", properties: { data: ref(item), meta: { type: "object" } }, required: ["data"] } : ref("Data");
+const list = (item?: string) =>
+  item ? { type: "object", properties: { data: { type: "array", items: ref(item) }, meta: ref("Page") }, required: ["data", "meta"] } : ref("List");
+const ok = (description: string, isList = false, item?: string) => ({
   "200": {
     description,
-    content: { "application/json": { schema: list ? ref("List") : ref("Data") } },
+    content: { "application/json": { schema: isList ? list(item) : data(item) } },
   },
   default: { description: "An error", content: { "application/json": { schema: ref("Error") } } },
 });
-const created = (description: string) => ({
-  "201": { description, content: { "application/json": { schema: ref("Data") } } },
+const created = (description: string, item?: string) => ({
+  "201": { description, content: { "application/json": { schema: data(item) } } },
   default: { description: "An error", content: { "application/json": { schema: ref("Error") } } },
 });
 const body = (properties: Record<string, unknown>, required: string[]) => ({
@@ -27,6 +32,138 @@ const body = (properties: Record<string, unknown>, required: string[]) => ({
 });
 const date = { type: "string", format: "date" };
 const uuid = { type: "string", format: "uuid" };
+const str = { type: "string" };
+const num = { type: "number" };
+const bool = { type: "boolean" };
+const time = { type: "string", format: "date-time" };
+const orNull = <T extends { type: string }>(schema: T) => ({ ...schema, type: [schema.type, "null"] });
+const array = (items: unknown) => ({ type: "array", items });
+// What an answer holds: every field is always there, if only as null.
+const record = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties) });
+
+const documentLine = record({
+  item_id: orNull(uuid), account_id: uuid, description: orNull(str), quantity: num, unit_price: num, amount: num,
+});
+const payment = (account: string) =>
+  record({
+    id: uuid, payment_date: date, amount: num, foreign_amount: orNull(num), exchange_rate: orNull(num),
+    [account]: uuid, bank_transaction_id: orNull(uuid),
+  });
+const balance = {
+  total: { ...num, description: "Lines and tax, in the book's currency" },
+  balance_due: { ...num, description: "What's left to pay, in the book's currency; 0 once void" },
+};
+
+// The records' schemas. tests/db/api-v1-records.test.ts holds the real
+// answers to them, field by field.
+const records = {
+  Me: record({
+    id: uuid, email: orNull(str), created_at: time, two_factor: bool,
+    token: record({ id: uuid, name: str, scopes: array({ enum: ["read", "write"] }), expires_at: orNull(time) }),
+  }),
+  Organization: record({
+    id: uuid, name: str, workspace_type: str, currency: str, timezone: orNull(str), role: { enum: ["owner", "accountant", "viewer"] },
+  }),
+  Account: record({
+    id: uuid, account_number: str, name: str, type: { enum: ["asset", "liability", "equity", "revenue", "expense"] },
+    currency: orNull(str), is_active: bool,
+  }),
+  Class: record({ id: uuid, name: str, is_active: bool }),
+  Customer: record({ id: uuid, name: str, email: orNull(str), phone: orNull(str), billing_address: orNull(str), is_active: bool }),
+  Vendor: record({ id: uuid, name: str, email: orNull(str), phone: orNull(str), address: orNull(str), is_1099: bool, is_active: bool }),
+  Item: record({
+    id: uuid, name: str, description: orNull(str), income_account_id: uuid, sale_price: orNull(num), track_quantity: bool, is_active: bool,
+    on_hand: { ...orNull(num), description: "Null when its quantity isn't tracked" },
+  }),
+  SalesTaxRate: record({ id: uuid, name: str, rate: num, account_id: orNull(uuid), is_active: bool }),
+  Created: record({ id: uuid, journal_entry_id: uuid }),
+  Tag: record({ id: uuid, name: str, color: orNull(str) }),
+  JournalEntry: record({
+    id: uuid, entry_date: date, memo: orNull(str), status: { enum: ["draft", "posted", "void"] }, source: orNull(str), external_id: orNull(str),
+    created_at: time,
+    journal_lines: array(
+      record({
+        id: uuid, account_id: uuid, description: orNull(str), debit: num, credit: num, class_id: orNull(uuid),
+        foreign_currency: orNull(str), foreign_amount: orNull(num), exchange_rate: orNull(num),
+      }),
+    ),
+    journal_entry_tags: array(record({ tag_id: uuid })),
+  }),
+  Attachment: record({ id: uuid, file_name: str, content_type: str, size_bytes: { type: "integer" }, created_at: time }),
+  BankTransaction: record({
+    id: uuid, account_id: orNull(uuid), date, name: str, amount: { ...num, description: "Below zero for money out, in the account's currency" },
+    status: { enum: ["unreconciled", "matched", "ignored"] }, journal_entry_id: orNull(uuid), cleared: bool,
+  }),
+  Invoice: record({
+    id: uuid, customer_id: uuid, invoice_number: str, invoice_date: date, due_date: orNull(date), status: str,
+    tax_rate: orNull(num), tax_amount: num, currency: orNull(str), exchange_rate: orNull(num), journal_entry_id: orNull(uuid),
+    invoice_lines: array(documentLine), invoice_payments: array(payment("deposit_account_id")), ...balance,
+  }),
+  Bill: record({
+    id: uuid, vendor_id: uuid, bill_number: str, bill_date: date, due_date: orNull(date), status: str,
+    currency: orNull(str), exchange_rate: orNull(num), journal_entry_id: orNull(uuid),
+    bill_lines: array(documentLine), bill_payments: array(payment("payment_account_id")), ...balance,
+  }),
+  InvoicePayment: record({ id: uuid, invoice_id: uuid, invoice_status: str }),
+  BillPayment: record({ id: uuid, bill_id: uuid, bill_status: str }),
+};
+
+const documentLines = {
+  type: "array",
+  minItems: 1,
+  items: {
+    type: "object",
+    properties: { item_id: uuid, account_id: uuid, description: str, quantity: num, unit_price: { ...num, description: "In the book's currency, whatever currency the document is in" } },
+    required: ["account_id", "quantity", "unit_price"],
+  },
+};
+const documentCurrency = { class_id: uuid, currency: { type: "string", pattern: "^[A-Z]{3}$" }, exchange_rate: num };
+
+// Lists that all work one way (lib/api/records.ts).
+const recordPaths = (at: string, item: string, one: string, fields: Record<string, unknown>, required: string[]) => ({
+  [at]: {
+    get: { summary: `${item} list, by name`, parameters: [org, q("q"), q("is_active", bool), ...paging], responses: ok("The list", true, item) },
+    post: {
+      summary: `Add ${one}`,
+      parameters: [idem],
+      requestBody: body({ organization_id: uuid, ...fields }, ["organization_id", ...required]),
+      responses: created("What was added", item),
+    },
+  },
+  [`${at}/{id}`]: {
+    get: { summary: `Read ${one}`, parameters: [path("id")], responses: ok("The record", false, item) },
+    patch: {
+      summary: `Change ${one}: only the fields sent`,
+      parameters: [path("id"), idem],
+      requestBody: body(fields, []),
+      responses: ok("The record as changed", false, item),
+    },
+  },
+});
+
+// Invoices and bills (lib/api/documents.ts).
+const documentPaths = (kind: "invoice" | "bill", item: string, account: string) => ({
+  [`/${kind}s/{id}`]: { get: { summary: `One ${kind}, with its balance`, parameters: [path("id")], responses: ok(`The ${kind}`, false, item) } },
+  [`/${kind}s/{id}/payments`]: {
+    post: {
+      summary: `Record a payment: amount and ${account}, or bank_transaction_id for one in the bank feed`,
+      parameters: [path("id"), idem],
+      requestBody: body(
+        {
+          payment_date: date, amount: num, [account]: uuid, bank_transaction_id: uuid,
+          foreign_amount: { ...num, description: `For ${kind}s in another currency, instead of amount` },
+          exchange_rate: num,
+          fx_account_id: { ...uuid, description: "Where an exchange gain or loss goes" },
+        },
+        ["payment_date"],
+      ),
+      responses: created(`The payment and the ${kind}'s status`, `${item}Payment`),
+    },
+  },
+  [`/${kind}s/{id}/void`]: {
+    post: { summary: `Void the ${kind} and any payments on it`, parameters: [path("id"), idem], responses: ok("Voided") },
+  },
+});
 
 export const openApiDocument = {
   openapi: "3.1.0",
@@ -46,10 +183,16 @@ export const openApiDocument = {
         type: "object",
         properties: {
           data: { type: "array", items: {} },
-          meta: { type: "object", properties: { limit: { type: "integer" }, offset: { type: "integer" }, total: { type: "integer" } } },
+          meta: ref("Page"),
         },
         required: ["data", "meta"],
       },
+      Page: {
+        type: "object",
+        properties: { limit: { type: "integer" }, offset: { type: "integer" }, total: { type: "integer" } },
+        required: ["limit", "offset", "total"],
+      },
+      ...records,
       Error: {
         type: "object",
         properties: {
@@ -78,13 +221,17 @@ export const openApiDocument = {
     },
   },
   paths: {
-    "/organizations": { get: { summary: "Your books and your role in each", responses: ok("Books") } },
-    "/accounts": { get: { summary: "Chart of accounts", parameters: [org, q("type"), ...paging], responses: ok("Accounts", true) } },
+    "/organizations": { get: { summary: "Your books and your role in each", responses: {
+      ...ok("Books"),
+      "200": { description: "Books", content: { "application/json": { schema: { type: "object", properties: { data: array(ref("Organization")) }, required: ["data"] } } } },
+    } } },
+    "/me": { get: { summary: "Who the token belongs to, and the token", responses: ok("You", false, "Me") } },
+    "/accounts": { get: { summary: "Chart of accounts", parameters: [org, q("type"), ...paging], responses: ok("Accounts", true, "Account") } },
     "/journal-entries": {
       get: {
         summary: "Journal entries, newest first",
         parameters: [org, q("from", date), q("to", date), q("status"), q("tag_id", uuid), ...paging],
-        responses: ok("Entries", true),
+        responses: ok("Entries", true, "JournalEntry"),
       },
       post: {
         summary: "Post a balanced journal entry",
@@ -93,15 +240,18 @@ export const openApiDocument = {
           { organization_id: uuid, entry_date: date, memo: { type: "string" }, lines: { type: "array", items: ref("Line"), minItems: 2 } },
           ["organization_id", "entry_date", "lines"],
         ),
-        responses: created("The entry"),
+        responses: created("The entry", "JournalEntry"),
       },
     },
-    "/journal-entries/{id}": { get: { summary: "One journal entry", parameters: [path("id")], responses: ok("The entry") } },
+    "/journal-entries/{id}": { get: { summary: "One journal entry", parameters: [path("id")], responses: ok("The entry", false, "JournalEntry") } },
     "/journal-entries/{id}/void": {
       post: { summary: "Void a posted entry (not one booked from the bank feed)", parameters: [path("id"), idem], responses: ok("Voided") },
     },
     "/journal-entries/{id}/attachments": {
-      get: { summary: "Attachments on a journal entry", parameters: [path("id")], responses: ok("Attachment metadata") },
+      get: { summary: "Attachments on a journal entry", parameters: [path("id")], responses: {
+          ...ok("Attachment metadata"),
+          "200": { description: "Attachment metadata", content: { "application/json": { schema: { type: "object", properties: { data: array(ref("Attachment")) }, required: ["data"] } } } },
+        } },
       post: {
         summary: "Attach a PDF or photo to a journal entry (up to 4 MB). Idempotency-Key is not supported",
         parameters: [path("id")],
@@ -113,7 +263,7 @@ export const openApiDocument = {
             },
           },
         },
-        responses: created("The attachment"),
+        responses: created("The attachment", "Attachment"),
       },
     },
     "/attachments/{id}": {
@@ -131,7 +281,7 @@ export const openApiDocument = {
       get: {
         summary: "Bank feed rows",
         parameters: [org, q("status", { enum: ["unreconciled", "matched", "ignored"] }), q("account_id", uuid), q("from", date), q("to", date), ...paging],
-        responses: ok("Rows", true),
+        responses: ok("Rows", true, "BankTransaction"),
       },
     },
     "/bank-transactions/{id}/categorize": {
@@ -156,7 +306,7 @@ export const openApiDocument = {
           },
           [],
         ),
-        responses: ok("The updated bank transaction"),
+        responses: ok("The updated bank transaction", false, "BankTransaction"),
       },
     },
     "/bank-transactions/{id}/ignore": {
@@ -166,12 +316,12 @@ export const openApiDocument = {
       post: { summary: "Re-open a categorized or ignored bank transaction", parameters: [path("id"), idem], responses: ok("Re-opened") },
     },
     "/tags": {
-      get: { summary: "Tags", parameters: [org, ...paging], responses: ok("Tags", true) },
+      get: { summary: "Tags", parameters: [org, ...paging], responses: ok("Tags", true, "Tag") },
       post: {
         summary: "Make a tag",
         parameters: [idem],
         requestBody: body({ organization_id: uuid, name: { type: "string", maxLength: 50 }, color: { type: "string" } }, ["organization_id", "name"]),
-        responses: created("The tag"),
+        responses: created("The tag", "Tag"),
       },
     },
     "/rules": { get: { summary: "Rule groups with their rules", parameters: [org], responses: ok("Rule groups") } },
@@ -230,12 +380,47 @@ export const openApiDocument = {
       },
     },
     "/invoices": {
-      get: { summary: "Invoices with lines and payments", parameters: [org, q("status"), ...paging], responses: ok("Invoices", true) },
-      post: { summary: "Make and post an invoice", parameters: [idem], requestBody: body({ organization_id: uuid }, ["organization_id"]), responses: created("The invoice") },
+      get: { summary: "Invoices with lines and payments", parameters: [org, q("status"), q("customer_id", uuid), ...paging], responses: ok("Invoices", true, "Invoice") },
+      post: { 
+        summary: "Make and post an invoice",
+        parameters: [idem],
+        requestBody: body(
+          {
+            organization_id: uuid, customer_id: uuid, invoice_number: str, invoice_date: date, due_date: date,
+            tax_rate: { ...num, description: "Percent; ignored with tax_rate_ids" }, tax_rate_ids: array(uuid),
+            lines: documentLines, ...documentCurrency,
+          },
+          ["organization_id", "customer_id", "invoice_number", "invoice_date", "lines"],
+        ),
+        responses: created("The invoice's id and its journal entry's", "Created"),
+      },
     },
     "/bills": {
-      get: { summary: "Bills with lines and payments", parameters: [org, q("status"), ...paging], responses: ok("Bills", true) },
-      post: { summary: "Make and post a bill", parameters: [idem], requestBody: body({ organization_id: uuid }, ["organization_id"]), responses: created("The bill") },
+      get: { summary: "Bills with lines and payments", parameters: [org, q("status"), q("vendor_id", uuid), ...paging], responses: ok("Bills", true, "Bill") },
+      post: { 
+        summary: "Make and post a bill",
+        parameters: [idem],
+        requestBody: body(
+          { organization_id: uuid, vendor_id: uuid, bill_number: str, bill_date: date, due_date: date, lines: documentLines, ...documentCurrency },
+          ["organization_id", "vendor_id", "bill_number", "bill_date", "lines"],
+        ),
+        responses: created("The bill's id and its journal entry's", "Created"),
+      },
+    },
+    ...documentPaths("invoice", "Invoice", "deposit_account_id"),
+    ...documentPaths("bill", "Bill", "payment_account_id"),
+    ...recordPaths("/classes", "Class", "a class", { name: str, is_active: bool }, ["name"]),
+    ...recordPaths("/customers", "Customer", "a customer", { name: str, email: orNull(str), phone: orNull(str), billing_address: orNull(str), is_active: bool }, ["name"]),
+    ...recordPaths("/vendors", "Vendor", "a vendor", { name: str, email: orNull(str), phone: orNull(str), address: orNull(str), is_1099: bool, is_active: bool }, ["name"]),
+    ...recordPaths(
+      "/items",
+      "Item",
+      "an item",
+      { name: str, description: orNull(str), income_account_id: uuid, sale_price: orNull(num), is_active: bool },
+      ["name", "income_account_id"],
+    ),
+    "/sales-tax-rates": {
+      get: { summary: "Sales tax rates, for an invoice's tax_rate_ids", parameters: [org, q("q"), q("is_active", bool), ...paging], responses: ok("Rates", true, "SalesTaxRate") },
     },
   },
 } as const;

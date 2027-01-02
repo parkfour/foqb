@@ -50,7 +50,8 @@ How it works: the token is looked up by its hash, then the request runs
 through the database as you, with a five-minute session signed for your
 user (`role: authenticated`), so row-level security applies exactly as in
 the app. The server's own key (service role) is never used for the request
-(`lib/api/auth.ts`).
+(`lib/api/auth.ts`), except by `GET /me`, which needs it to read your own
+sign-in record.
 
 ## Requests and answers
 
@@ -61,7 +62,8 @@ the app. The server's own key (service role) is never used for the request
 - Failure: `{ "error": { "code": "…", "message": "…", "details": … } }` with
   the HTTP status: 400 `invalid_request` or `rejected` (a rule the books
   enforce, such as a locked period or an unbalanced entry, with its
-  message), 401, 403 `forbidden` / `insufficient_scope`, 404, 409, 422, 429,
+  message), 401, 403 `forbidden` / `insufficient_scope`, 404, 409 (the wrong
+  state for that, or `already_exists`), 422, 429,
   503.
 - Writes may send `Idempotency-Key: <anything unique>`. Sending the same
   request again with the same key within a day returns the first answer
@@ -76,6 +78,7 @@ the app. The server's own key (service role) is never used for the request
 | Method and path | What |
 | --- | --- |
 | `GET /organizations` | Your books, with your role in each |
+| `GET /me` | Who the token belongs to (`email`, whether two-factor is on) and the token's own name, scopes and expiry |
 | `GET /accounts` | Chart of accounts (`type` to filter) |
 | `GET /journal-entries` | Entries, newest first (`from`, `to`, `status`, `tag_id`) |
 | `POST /journal-entries` | Post a balanced entry: `entry_date`, `memo`, `lines[]` of `account_id` with `debit` or `credit`, optional `description`, `class_id`, `foreign_currency` + `foreign_amount` + `exchange_rate` |
@@ -97,8 +100,19 @@ the app. The server's own key (service role) is never used for the request
 | `GET /reports/balance-sheet`, `GET /reports/trial-balance` | `as_of` |
 | `GET /reports/net-worth` | Optional `as_of` (today in the book's timezone unless given; not later), optional `history=true` |
 | `GET /reports/income-summary` | `start`, `end`, optional `tag_id`; total `income`, `expenses`, `net` and the categories, as the household Cash Flow page shows. Not the Statement of Cash Flows: in a business book, unpaid invoices and bills count |
-| `GET /invoices`, `POST /invoices` | Invoices with lines and payments; make one as New Invoice does (`customer_id`, `invoice_number`, `invoice_date`, `lines[]`, …, optional `currency` + `exchange_rate`) |
-| `GET /bills`, `POST /bills` | The same for bills |
+| `GET /classes`, `GET /customers`, `GET /vendors`, `GET /items` | By name; `q` searches the name, `is_active=true` leaves out the ones set aside |
+| `POST` to any of those | Add one: `name`, plus `email`, `phone` and `billing_address` (customers) or `address` and `is_1099` (vendors); `income_account_id`, `description`, `sale_price` (items) |
+| `GET /customers/{id}`, `PATCH /customers/{id}` and the same for classes, vendors, items | Read one, or change only the fields sent. Nothing is deleted: `is_active: false` sets one aside. An item's stock is set up in the app; `on_hand` is read only |
+| `GET /sales-tax-rates` | For an invoice's `tax_rate_ids` |
+| `GET /invoices`, `POST /invoices` | Invoices with lines, payments, `total` and `balance_due` (`status`, `customer_id`); make one as New Invoice does (`customer_id`, `invoice_number`, `invoice_date`, `lines[]`, …, optional `currency` + `exchange_rate`) |
+| `GET /bills`, `POST /bills` | The same for bills (`vendor_id`) |
+| `GET /invoices/{id}`, `GET /bills/{id}` | One, the same way |
+| `POST /invoices/{id}/payments`, `POST /bills/{id}/payments` | Record a payment: `payment_date`, and either `amount` with `deposit_account_id` (invoice) or `payment_account_id` (bill), or `bank_transaction_id` for one waiting in the bank feed, which brings its own amount and account. In another currency: `foreign_amount` instead of `amount`, `exchange_rate`, and `fx_account_id` for the gain or loss |
+| `POST /invoices/{id}/void`, `POST /bills/{id}/void` | Void it with any payments on it; their bank transactions go back to the feed |
+
+An invoice or bill in another currency (`currency` + `exchange_rate`) still has
+its `unit_price`s, `total` and `balance_due` in the book's currency
+([CURRENCY.md](CURRENCY.md)).
 
 Example: post an entry once, however often it's retried.
 
@@ -110,5 +124,5 @@ curl -X POST https://your.foqb/api/v1/journal-entries \
        "lines":[{"account_id":"…","debit":1800},{"account_id":"…","credit":1800}]}'
 ```
 
-Not yet in the API: recording payments, and editing or deleting rules
-(use the app).
+Not yet in the API: editing or deleting rules, changing budgets, sending an
+invoice, estimates, and credit memos (use the app).

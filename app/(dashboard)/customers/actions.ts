@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { voidInvoiceById } from "@/lib/ar/void-document";
 import { emitHook } from "@/lib/plugins/hooks";
 import { ensureServerPluginsLoaded } from "@/lib/plugins/server-loader";
 import type { ActionState } from "@/app/(dashboard)/actions";
@@ -90,21 +91,13 @@ export async function deleteCustomer(formData: FormData): Promise<void> {
   revalidatePath("/customers");
 }
 
-// Voids it, with any payments on it: void_invoice reverses their entries
-// and sends their bank transactions back to the feed.
 export async function voidInvoice(_prev: { error: string | null }, formData: FormData): Promise<{ error: string | null }> {
   const id = formData.get("id") as string;
   if (!id) return { error: null };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("void_invoice", { p_invoice_id: id });
-  if (error) return { error: error.message };
-
-  const { data: voided } = await supabase.from("invoices").select("invoice_number, organization_id").eq("id", id).maybeSingle();
-  if (voided) {
-    ensureServerPluginsLoaded();
-    await emitHook("invoice:voided", { invoiceId: id, invoiceNumber: voided.invoice_number as string, orgId: voided.organization_id as string });
-  }
+  const { error } = await voidInvoiceById(supabase, id);
+  if (error) return { error };
 
   revalidatePath("/customers/invoices");
   revalidatePath("/transactions");

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import { NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -17,6 +19,8 @@ import { POST as ignoreTx } from "@/app/api/v1/bank-transactions/[id]/ignore/rou
 import { POST as reopenTx } from "@/app/api/v1/bank-transactions/[id]/reopen/route";
 import { GET as getReport } from "@/app/api/v1/reports/[name]/route";
 import { GET as listAttachments, POST as uploadAttachment } from "@/app/api/v1/journal-entries/[id]/attachments/route";
+import { GET as getMe } from "@/app/api/v1/me/route";
+import { openApiDocument } from "@/lib/api/openapi";
 import { DELETE as deleteAttachment } from "@/app/api/v1/attachments/[id]/route";
 
 const SECRET = "test-secret-at-least-thirty-two-characters!";
@@ -405,5 +409,48 @@ describe("attachment endpoints", () => {
     expect(deleted.status).toBe(200);
     expect(await deleted.json()).toEqual({ data: { id: ATT, deleted: true } });
     spy.mockRestore();
+  });
+});
+
+describe("GET /api/v1/me", () => {
+  it("gives the token's user and the token, reading no other user's record", async () => {
+    const auth = await import("@/lib/api/auth");
+    const token = { id: "tok-1", name: "Phone", scopes: ["read"], expires_at: null };
+    const userClient = createSupabaseMock({ tables: { user_api_tokens: { select: ok(token) } } });
+    const spy = vi.spyOn(auth, "authenticate").mockResolvedValue({
+      supabase: userClient.client as unknown as SupabaseClient,
+      userId: USER,
+      tokenId: "tok-1",
+      scopes: ["read"],
+    });
+    const getUserById = vi.fn(async () => ({
+      data: { user: { id: USER, email: "me@example.com", created_at: "2026-01-01T00:00:00Z", factors: [{ status: "verified" }], user_metadata: { private: 1 } } },
+      error: null,
+    }));
+    adminMock.mockReturnValue(createSupabaseMock({ tables: {}, authAdmin: { getUserById } }).client);
+
+    const res = await getMe(request("GET", "/me"));
+    expect(await res.json()).toEqual({
+      data: { id: USER, email: "me@example.com", created_at: "2026-01-01T00:00:00Z", two_factor: true, token },
+    });
+    expect(getUserById).toHaveBeenCalledWith(USER);
+    expect(userClient.tables.user_api_tokens.eq).toHaveBeenCalledWith("id", "tok-1");
+    spy.mockRestore();
+  });
+});
+
+describe("the OpenAPI document", () => {
+  it("has every schema it points to", () => {
+    const names = [...JSON.stringify(openApiDocument).matchAll(/#\/components\/schemas\/(\w+)/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(Object.keys(openApiDocument.components.schemas)).toContain(name);
+  });
+
+  it("has every route, and no route that isn't there", () => {
+    const root = path.join(process.cwd(), "app/api/v1");
+    const routes = readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((f) => path.basename(f) === "route.ts" && !f.startsWith("openapi.json"))
+      .map((f) => "/" + path.dirname(f).split(path.sep).join("/").replace(/\[(\w+)\]/g, "{$1}"));
+    expect(Object.keys(openApiDocument.paths).sort()).toEqual(routes.sort());
   });
 });
