@@ -206,4 +206,6 @@ else is accepted. Files are kept in the database (`attachments`), with the
 same row-level security as the books, so the database backups
 (`scripts/backup-db.sh`, or your host's) include them. The organization
 backup from Settings doesn't yet: it's a JSON file, and attachments would
-make it large.
+make it large. A script can copy them out with the
+[API](API.md#endpoints): `GET /attachments` lists a book's, and
+`GET /attachments/{id}` downloads one.

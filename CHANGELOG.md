@@ -3,37 +3,66 @@
 What changed in each release of FOQB, for the people using it. Upgrading a
 self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
-## Unreleased
+## 0.9.1 (beta) — 2027-01-02
 
+The public API now covers most day-to-day work in a book, so a script or a
+mobile app can be built on it, and plugins can add endpoints of their own.
+This release also fixes reports that came out too low in large books.
 Upgrading applies migrations 106 to 108.
+
+**Check your figures if a book is large.** Aging, sales tax, 1099, income by
+class and EU VAT reports, and what's owed on a mortgage note, could read only
+the first 1,000 rows, so their totals were too low in a book with more. Run
+any you relied on again.
+
+### The API
+
+[docs/API.md](docs/API.md) has every endpoint.
+
+- **Bank feed:** categorize, split, ignore and re-open transactions. A book
+  with no Plaid or SimpleFIN can have its transactions sent in by a script.
+- **Receipts:** list, upload, download and delete attachments.
+- **Accounts:** each one's balance, and what was posted to it.
+- **Customers, vendors, classes and items:** list, add and change them.
+- **Invoices and bills:** record payments, void them, and get an invoice's
+  PDF (Latin, Greek and Cyrillic text only; the app's own PDF has no such
+  limit).
+- **Estimates and credit memos:** make them, invoice an estimate, apply a
+  credit.
+- **Mileage and hours:** add, change, book and invoice them.
+- **Budgets and tags:** change, copy and move budgets; edit tags and set an
+  entry's.
+- **Reports:** net worth, income summary, aging, sales tax, income by class,
+  the Statement of Cash Flows and 1099 totals.
+- **Backup:** a book's backup file (owners only) and the list of its
+  attachments.
+- **`GET /me`** says who a token belongs to and what it can do.
+- A report on a book that isn't yours now answers 403 instead of 400, and a
+  429 frees its `Idempotency-Key` so the request can be sent again.
+
+### Plugins
+
+- **Plugins can add API endpoints**, at `/api/v1/plugins/<plugin id>/…`, for
+  the books they're on in ([docs/PLUGINS.md](docs/PLUGINS.md#api-endpoints)).
+  The first ones: a Stripe payment link for an invoice, emailing an invoice,
+  mortgage notes and their 1098 figures, property values, and the EU VAT
+  summary.
+
+### Fixes
 
 - **A receipt stays with its transaction.** Changing the category of a
   categorized bank transaction, or re-opening it and categorizing it again,
   left its attachments behind on the voided entry. They now move to the new
   one. Receipts left behind before this are still on the voided entries.
-- A bank transaction can no longer be categorized to the account it's in,
-  which booked an entry that cancelled itself out.
-- Net worth leaves out a property whose purchase date hasn't come yet.
-- **More of the API** ([docs/API.md](docs/API.md)): categorize, split, ignore
-  and re-open bank transactions; list, upload, download and delete
-  attachments; net worth and income summary reports; classes, customers,
-  vendors and items; invoice and bill payments and voiding; and who a token
-  belongs to; account balances and what was posted to an account. A book with
-  no Plaid or SimpleFIN can have its bank transactions sent in by a script.
-  Mileage trips and hours worked, with booking and invoicing them. Estimates
-  and credit memos. Aging, sales tax, by-class, cash flow and 1099 reports.
-  Changing budgets and tags. An invoice's PDF.
-  A book's backup file (owners only) and the list of its attachments.
-- **Plugins can add API endpoints**, at `/api/v1/plugins/<plugin id>/…`, for
-  books they're on in (docs/PLUGINS.md); `GET /api/v1/plugins` lists them.
-  The first: a Stripe payment link for an invoice, emailing an invoice,
-  mortgage notes and their 1098 figures, property values, and the EU VAT
-  summary.
-  Its OpenAPI description now says what each record holds. A
-  report on a book that isn't yours now answers 403 instead of 400.
+- **Paying an invoice or bill from an account in another currency is
+  refused.** Matching a EUR 100 bank transaction to a $100 invoice marked it
+  paid, but moved receivables by the converted amount. This didn't affect
+  invoices and bills that are themselves in another currency. A payment
+  matched that way before this is still booked as it was.
 - A bank account that's no longer linked kept its bank's last balance, and
   the next sync of another bank could change its opening balance to cancel out
-  a statement imported since. It now stays as it was.
+  a statement imported since. It now stays as it was. If you imported
+  statements into an account that was once linked, check its opening balance.
 - Two people booking the same year's mileage, or invoicing the same
   customer's hours, at the same moment could each book all of it. The second
   is now refused. Booking more than a couple hundred trips at once could post
@@ -41,13 +70,21 @@ Upgrading applies migrations 106 to 108.
 - A Site Admin couldn't delete a book that had an estimate, a credit memo,
   hours with a customer, a sales tax rate with its own account, Stripe set up,
   an investment trade or a recurring journal entry.
-- Aging, sales tax and 1099 reports counted only the first 1,000 invoices,
-  bills or payments; a book with more had totals that were too low.
-- **Paying an invoice or bill from an account in another currency is
-  refused.** Matching a EUR 100 bank transaction to a $100 invoice marked it
-  paid, but moved receivables by the converted amount. This didn't affect
-  invoices and bills that are themselves in another currency. A payment
-  matched that way before this is still booked as it was.
+- A bank transaction can no longer be categorized to the account it's in,
+  which booked an entry that cancelled itself out.
+- Net worth leaves out a property whose purchase date hasn't come yet.
+- The backup download in Settings is sent in pieces, so a large book's isn't
+  stopped by Vercel's 4.5 MB limit.
+
+### Known limits
+
+- Attached receipts and documents still aren't in an organization's backup
+  file. Back up the database too
+  ([docs/SELF_HOSTING.md](docs/SELF_HOSTING.md)).
+- Payment forms still list bank transactions from accounts in another
+  currency; choosing one is refused with an error.
+- An API token reaches every book you belong to. Editing and deleting rules,
+  adding accounts and setting plugins up are done in the app.
 
 ## 0.9.0 (beta) — 2026-12-30
 

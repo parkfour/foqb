@@ -49,9 +49,11 @@ Each token may make 120 requests a minute (`429 rate_limited` past that).
 How it works: the token is looked up by its hash, then the request runs
 through the database as you, with a five-minute session signed for your
 user (`role: authenticated`), so row-level security applies exactly as in
-the app. The server's own key (service role) is never used for the request
-(`lib/api/auth.ts`), except by `GET /me`, which needs it to read your own
-sign-in record.
+the app. The server's own key (service role) is used only for what a
+signed-in user can't read, after checking your access to the book: your own
+sign-in record (`GET /me`), what plugins print on an invoice's PDF, and a
+plugin's saved keys and its own records (Stripe, mail server, property
+values). None of those keys is ever in an answer.
 
 ## Requests and answers
 
@@ -189,7 +191,11 @@ from the transaction rather than keeping it.
 
 To book a transfer, categorize the transaction to the other account.
 
-Not yet in the API: editing or deleting rules (use the app).
+Not in the API, so use the app: editing or deleting rules, adding or editing
+accounts, properties, investments, recurring entries, fixed assets,
+reconciling, and transfers between books. Members and roles, passwords,
+two-factor, tokens, bank connections, and restoring or deleting a book are
+kept out of it on purpose.
 
 ### Plugins
 
