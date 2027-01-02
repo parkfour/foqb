@@ -68,7 +68,8 @@ the app. The server's own key (service role) is never used for the request
   (with `Idempotent-Replayed: true`) instead of doing it twice; the same key
   with a different request is `422 idempotency_key_reused`. After a 5xx the
   key is free again, so the request can be retried with it; check first
-  that nothing was booked.
+  that nothing was booked. Attachment uploads don't take a key: before
+  retrying one, list the entry's attachments.
 
 ## Endpoints
 
@@ -79,8 +80,13 @@ the app. The server's own key (service role) is never used for the request
 | `GET /journal-entries` | Entries, newest first (`from`, `to`, `status`, `tag_id`) |
 | `POST /journal-entries` | Post a balanced entry: `entry_date`, `memo`, `lines[]` of `account_id` with `debit` or `credit`, optional `description`, `class_id`, `foreign_currency` + `foreign_amount` + `exchange_rate` |
 | `GET /journal-entries/{id}` | One entry with its lines and tags |
-| `POST /journal-entries/{id}/void` | Void a posted entry (not one booked from the bank feed: re-open that in the app) |
+| `POST /journal-entries/{id}/void` | Void a posted entry (not one booked from the bank feed: re-open it with `/bank-transactions/{id}/reopen`) |
+| `GET /journal-entries/{id}/attachments`, `POST /journal-entries/{id}/attachments` | List attachments on an entry, or attach a PDF or photo (`multipart/form-data` with field `file`, up to 4 MB) |
+| `GET /attachments/{id}`, `DELETE /attachments/{id}` | Download an attachment (`?download` for attachment disposition) or delete it |
 | `GET /bank-transactions` | Bank feed rows (`status`, `account_id`, `from`, `to`) |
+| `POST /bank-transactions/{id}/categorize` | Categorize (`account_id`, optional `class_id`, `memo`) or split (`splits[]`) an unreconciled row; optional `tag_ids[]`, and `exchange_rate` for an account in another currency. On a matched row only `account_id` and `tag_ids[]` (added to the ones it has); re-open it to change the rest (attachments come along when it's booked again; tags don't) |
+| `POST /bank-transactions/{id}/ignore` | Ignore an unreconciled bank transaction |
+| `POST /bank-transactions/{id}/reopen` | Return a categorized or ignored bank transaction to unreconciled |
 | `GET /tags`, `POST /tags` | Tags; make one with `name`, `color` |
 | `GET /rules` | Rule groups with their rules, conditions and actions |
 | `POST /rules/test` | What a rule would do to the bank feed, changing nothing: `rule` (one not saved: `name`, `strict`, `triggers`, `actions`), `rule_id`, or neither for all; `start`, `end`, `bank_account_id`, `include_categorized` |
@@ -89,6 +95,8 @@ the app. The server's own key (service role) is never used for the request
 | `POST /piggy-banks/{id}/events` | Set money aside (`amount` above zero) or take it out (below), with `event_date` |
 | `GET /reports/income-statement` | `start`, `end`, optional `tag_id` |
 | `GET /reports/balance-sheet`, `GET /reports/trial-balance` | `as_of` |
+| `GET /reports/net-worth` | Optional `as_of` (today in the book's timezone unless given; not later), optional `history=true` |
+| `GET /reports/income-summary` | `start`, `end`, optional `tag_id`; total `income`, `expenses`, `net` and the categories, as the household Cash Flow page shows. Not the Statement of Cash Flows: in a business book, unpaid invoices and bills count |
 | `GET /invoices`, `POST /invoices` | Invoices with lines and payments; make one as New Invoice does (`customer_id`, `invoice_number`, `invoice_date`, `lines[]`, …, optional `currency` + `exchange_rate`) |
 | `GET /bills`, `POST /bills` | The same for bills |
 
@@ -102,5 +110,5 @@ curl -X POST https://your.foqb/api/v1/journal-entries \
        "lines":[{"account_id":"…","debit":1800},{"account_id":"…","credit":1800}]}'
 ```
 
-Not yet in the API: recording payments, bank-feed categorizing, and
-editing or deleting rules (use the app).
+Not yet in the API: recording payments, and editing or deleting rules
+(use the app).

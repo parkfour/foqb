@@ -100,12 +100,70 @@ export const openApiDocument = {
     "/journal-entries/{id}/void": {
       post: { summary: "Void a posted entry (not one booked from the bank feed)", parameters: [path("id"), idem], responses: ok("Voided") },
     },
+    "/journal-entries/{id}/attachments": {
+      get: { summary: "Attachments on a journal entry", parameters: [path("id")], responses: ok("Attachment metadata") },
+      post: {
+        summary: "Attach a PDF or photo to a journal entry (up to 4 MB). Idempotency-Key is not supported",
+        parameters: [path("id")],
+        requestBody: {
+          required: true,
+          content: {
+            "multipart/form-data": {
+              schema: { type: "object", properties: { file: { type: "string", format: "binary" } }, required: ["file"] },
+            },
+          },
+        },
+        responses: created("The attachment"),
+      },
+    },
+    "/attachments/{id}": {
+      get: {
+        summary: "Download an attachment (?download for attachment disposition)",
+        parameters: [path("id"), q("download", { type: "string" })],
+        responses: {
+          "200": { description: "The file", content: { "*/*": { schema: { type: "string", format: "binary" } } } },
+          default: { description: "An error", content: { "application/json": { schema: ref("Error") } } },
+        },
+      },
+      delete: { summary: "Delete an attachment", parameters: [path("id")], responses: ok("Deleted") },
+    },
     "/bank-transactions": {
       get: {
         summary: "Bank feed rows",
         parameters: [org, q("status", { enum: ["unreconciled", "matched", "ignored"] }), q("account_id", uuid), q("from", date), q("to", date), ...paging],
         responses: ok("Rows", true),
       },
+    },
+    "/bank-transactions/{id}/categorize": {
+      post: {
+        summary: "Categorize or split an unreconciled bank transaction, or recategorize a matched one",
+        parameters: [path("id"), idem],
+        requestBody: body(
+          {
+            account_id: uuid,
+            class_id: uuid,
+            memo: { type: "string" },
+            splits: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { account_id: uuid, amount: { type: "number" }, memo: { type: "string" }, class_id: uuid },
+                required: ["account_id", "amount"],
+              },
+            },
+            tag_ids: { type: "array", items: uuid },
+            exchange_rate: { type: "number", description: "For an account in another currency: the book's currency per unit of it" },
+          },
+          [],
+        ),
+        responses: ok("The updated bank transaction"),
+      },
+    },
+    "/bank-transactions/{id}/ignore": {
+      post: { summary: "Ignore an unreconciled bank transaction", parameters: [path("id"), idem], responses: ok("Ignored") },
+    },
+    "/bank-transactions/{id}/reopen": {
+      post: { summary: "Re-open a categorized or ignored bank transaction", parameters: [path("id"), idem], responses: ok("Re-opened") },
     },
     "/tags": {
       get: { summary: "Tags", parameters: [org, ...paging], responses: ok("Tags", true) },
@@ -158,9 +216,17 @@ export const openApiDocument = {
     },
     "/reports/{name}": {
       get: {
-        summary: "income-statement (start, end, tag_id?), balance-sheet (as_of) or trial-balance (as_of)",
-        parameters: [path("name"), org, q("start", date), q("end", date), q("as_of", date), q("tag_id", uuid)],
-        responses: ok("Report rows"),
+        summary: "income-statement (start, end, tag_id?), balance-sheet (as_of), trial-balance (as_of), net-worth (as_of?, history?) or income-summary (start, end, tag_id?: income less expenses, not a statement of cash flows)",
+        parameters: [
+          path("name"),
+          org,
+          q("start", date),
+          q("end", date),
+          q("as_of", date),
+          q("tag_id", uuid),
+          q("history", { type: "boolean" }),
+        ],
+        responses: ok("Report data"),
       },
     },
     "/invoices": {

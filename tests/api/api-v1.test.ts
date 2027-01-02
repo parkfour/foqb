@@ -12,6 +12,12 @@ import { authenticate, mintUserJwt } from "@/lib/api/auth";
 import { hashToken, newToken, scopeFor } from "@/lib/api/tokens";
 import { apiRoute } from "@/lib/api/v1";
 import { POST as postEntry } from "@/app/api/v1/journal-entries/route";
+import { POST as categorizeTx } from "@/app/api/v1/bank-transactions/[id]/categorize/route";
+import { POST as ignoreTx } from "@/app/api/v1/bank-transactions/[id]/ignore/route";
+import { POST as reopenTx } from "@/app/api/v1/bank-transactions/[id]/reopen/route";
+import { GET as getReport } from "@/app/api/v1/reports/[name]/route";
+import { GET as listAttachments, POST as uploadAttachment } from "@/app/api/v1/journal-entries/[id]/attachments/route";
+import { DELETE as deleteAttachment } from "@/app/api/v1/attachments/[id]/route";
 
 const SECRET = "test-secret-at-least-thirty-two-characters!";
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -199,6 +205,205 @@ describe("POST /api/v1/journal-entries", () => {
         { account_id: B, debit: 0, credit: 10, description: null, class_id: null, foreign_amount: 9.2, foreign_currency: "EUR" },
       ],
     });
+    spy.mockRestore();
+  });
+});
+
+describe("bank-transaction triage endpoints", () => {
+  const TX = "55555555-5555-4555-8555-555555555555";
+  const TAG = "66666666-6666-4666-8666-666666666666";
+  const JE = "77777777-7777-4777-8777-777777777777";
+
+  it("categorizes an unreconciled bank transaction, applies tags, and recategorizes a matched one", async () => {
+    const auth = await import("@/lib/api/auth");
+    const userClient = createSupabaseMock({
+      tables: {
+        bank_transactions: {
+          select: ok({
+            id: TX,
+            organization_id: ORG,
+            account_id: A,
+            date: "2026-03-02",
+            name: "Coffee",
+            amount: -12.5,
+            status: "unreconciled",
+            journal_entry_id: JE,
+            cleared: false,
+          }),
+        },
+        journal_entry_tags: { upsert: ok(null) },
+        tags: { select: ok([{ id: TAG }]) },
+      },
+      rpcs: { post_journal_entry: ok(JE), recategorize_bank_transaction: ok(JE) },
+    });
+    const spy = vi.spyOn(auth, "authenticate").mockResolvedValue({
+      supabase: userClient.client as unknown as SupabaseClient,
+      userId: USER,
+      tokenId: "tok-1",
+      scopes: ["read", "write"],
+    });
+
+    const bad = await categorizeTx(
+      request("POST", `/bank-transactions/${TX}/categorize`, { account_id: B, splits: [{ account_id: B, amount: 12.5 }] }),
+      { params: Promise.resolve({ id: TX }) },
+    );
+    expect(bad.status).toBe(400);
+
+    const res = await categorizeTx(
+      request("POST", `/bank-transactions/${TX}/categorize`, { account_id: B, tag_ids: [TAG] }),
+      { params: Promise.resolve({ id: TX }) },
+    );
+    expect(res.status).toBe(200);
+    expect(userClient.client.rpc).toHaveBeenCalledWith(
+      "post_journal_entry",
+      expect.objectContaining({ p_org_id: ORG, p_bank_transaction_id: TX }),
+    );
+    expect(userClient.tables.journal_entry_tags.upsert).toHaveBeenCalledTimes(1);
+
+    // Matched row recategorizes via recategorize_bank_transaction.
+    userClient.tables.bank_transactions.maybeSingle.mockResolvedValueOnce(
+      ok({ id: TX, organization_id: ORG, account_id: A, amount: -12.5, status: "matched" }),
+    );
+    const recat = await categorizeTx(
+      request("POST", `/bank-transactions/${TX}/categorize`, { account_id: B }),
+      { params: Promise.resolve({ id: TX }) },
+    );
+    expect(recat.status).toBe(200);
+    expect(userClient.client.rpc).toHaveBeenCalledWith("recategorize_bank_transaction", {
+      p_bank_transaction_id: TX,
+      p_account_id: B,
+    });
+    spy.mockRestore();
+  });
+
+  it("ignores an unreconciled row and reopens a categorized/ignored row", async () => {
+    const auth = await import("@/lib/api/auth");
+    const userClient = createSupabaseMock({
+      tables: { bank_transactions: { update: ok({ id: TX, status: "ignored" }), select: ok({ status: "ignored" }) } },
+      rpcs: { reopen_bank_transaction: ok(null) },
+    });
+    const spy = vi.spyOn(auth, "authenticate").mockResolvedValue({
+      supabase: userClient.client as unknown as SupabaseClient,
+      userId: USER,
+      tokenId: "tok-1",
+      scopes: ["read", "write"],
+    });
+
+    const ignored = await ignoreTx(request("POST", `/bank-transactions/${TX}/ignore`), {
+      params: Promise.resolve({ id: TX }),
+    });
+    expect(ignored.status).toBe(200);
+    expect(await ignored.json()).toEqual({ data: { id: TX, status: "ignored" } });
+
+    const reopened = await reopenTx(request("POST", `/bank-transactions/${TX}/reopen`), {
+      params: Promise.resolve({ id: TX }),
+    });
+    expect(reopened.status).toBe(200);
+    expect(await reopened.json()).toEqual({ data: { id: TX, status: "unreconciled" } });
+    expect(userClient.client.rpc).toHaveBeenCalledWith("reopen_bank_transaction", { p_bank_transaction_id: TX });
+    spy.mockRestore();
+  });
+});
+
+describe("household report endpoints", () => {
+  it("totals income, expenses and net for the income summary", async () => {
+    const auth = await import("@/lib/api/auth");
+    const userClient = createSupabaseMock({
+      tables: {},
+      rpcs: {
+        get_income_statement: ok([
+          { account_id: A, account_number: "4000", name: "Salary", type: "revenue", amount: 5000 },
+          { account_id: B, account_number: "5000", name: "Groceries", type: "expense", amount: 625.5 },
+        ]),
+      },
+    });
+    const spy = vi.spyOn(auth, "authenticate").mockResolvedValue({
+      supabase: userClient.client as unknown as SupabaseClient,
+      userId: USER,
+      tokenId: "tok-1",
+      scopes: ["read"],
+    });
+
+    const res = await getReport(
+      request("GET", `/reports/income-summary?organization_id=${ORG}&start=2026-03-01&end=2026-03-31`),
+      { params: Promise.resolve({ name: "income-summary" }) },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      data: {
+        start: "2026-03-01",
+        end: "2026-03-31",
+        income: 5000,
+        expenses: 625.5,
+        net: 4374.5,
+        categories: [
+          { account_id: A, account_number: "4000", name: "Salary", type: "revenue", amount: 5000 },
+          { account_id: B, account_number: "5000", name: "Groceries", type: "expense", amount: 625.5 },
+        ],
+      },
+    });
+    spy.mockRestore();
+  });
+});
+
+describe("attachment endpoints", () => {
+  const JE = "77777777-7777-4777-8777-777777777777";
+  const ATT = "88888888-8888-4888-8888-888888888888";
+  // Minimal valid PNG signature header.
+  const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+
+  it("lists, uploads, rejects unsupported types, and deletes attachments", async () => {
+    const auth = await import("@/lib/api/auth");
+    const saved = { id: ATT, file_name: "receipt.png", content_type: "image/png", size_bytes: PNG_BYTES.length, created_at: "2026-03-01T00:00:00Z" };
+    const userClient = createSupabaseMock({
+      tables: {
+        journal_entries: { select: ok({ id: JE, organization_id: ORG }) },
+        attachments: { select: ok([saved]), insert: ok(saved), delete: ok([{ id: ATT }]) },
+      },
+    });
+    const spy = vi.spyOn(auth, "authenticate").mockResolvedValue({
+      supabase: userClient.client as unknown as SupabaseClient,
+      userId: USER,
+      tokenId: "tok-1",
+      scopes: ["read", "write"],
+    });
+
+    const listed = await listAttachments(request("GET", `/journal-entries/${JE}/attachments`), {
+      params: Promise.resolve({ id: JE }),
+    });
+    expect(listed.status).toBe(200);
+    expect(await listed.json()).toEqual({ data: [saved] });
+
+    const badForm = new FormData();
+    badForm.set("file", new File([new TextEncoder().encode("not an image")], "notes.txt", { type: "text/plain" }));
+    const rejected = await uploadAttachment(
+      new NextRequest(`http://localhost/api/v1/journal-entries/${JE}/attachments`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${newToken().token}` },
+        body: badForm,
+      }),
+      { params: Promise.resolve({ id: JE }) },
+    );
+    expect(rejected.status).toBe(400);
+
+    const okForm = new FormData();
+    okForm.set("file", new File([PNG_BYTES], "receipt.png", { type: "image/png" }));
+    const uploaded = await uploadAttachment(
+      new NextRequest(`http://localhost/api/v1/journal-entries/${JE}/attachments`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${newToken().token}` },
+        body: okForm,
+      }),
+      { params: Promise.resolve({ id: JE }) },
+    );
+    expect(uploaded.status).toBe(201);
+    expect(await uploaded.json()).toEqual({ data: saved });
+
+    const deleted = await deleteAttachment(request("DELETE", `/attachments/${ATT}`), {
+      params: Promise.resolve({ id: ATT }),
+    });
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ data: { id: ATT, deleted: true } });
     spy.mockRestore();
   });
 });

@@ -35,18 +35,27 @@ export function badRequest(message: string, details?: unknown): ApiError {
   return new ApiError(400, "invalid_request", message, details);
 }
 
+export const forbidden = () => new ApiError(403, "forbidden", "You can't do that in this book");
+
 // A database error as an API error: not found, refused by row-level
 // security, or a rule the database enforces (its message says which).
 export function fromDatabase(error: { code?: string; message: string }): ApiError {
   if (error.code === "PGRST116") return new ApiError(404, "not_found", "Not found");
-  if (error.code === "42501" || /row-level security/.test(error.message)) {
-    return new ApiError(403, "forbidden", "You can't do that in this book");
+  if (error.code === "42501" || /row-level security|^Not one of your books$|^You can't change this transaction$/.test(error.message)) {
+    return forbidden();
   }
   return new ApiError(400, "rejected", error.message);
 }
 
 const errorResponse = (e: ApiError) =>
   NextResponse.json({ error: { code: e.code, message: e.message, ...(e.details === undefined ? {} : { details: e.details }) } }, { status: e.status });
+
+// Whatever a handler threw, as the answer to send.
+export function failure(e: unknown): NextResponse {
+  if (e instanceof ApiError) return errorResponse(e);
+  console.error("API request failed", e);
+  return errorResponse(new ApiError(500, "internal", "Something went wrong"));
+}
 
 type Handler = (ctx: ApiContext) => Promise<ApiResult>;
 type RouteContext = { params: Promise<Record<string, string>> };
@@ -91,9 +100,7 @@ export function apiRoute(handler: Handler) {
       if (key && req.method !== "GET") return await idempotent(caller.userId, key, req, rawBody, () => run(handler, ctx));
       return await run(handler, ctx);
     } catch (e) {
-      if (e instanceof ApiError) return errorResponse(e);
-      console.error("API request failed", e);
-      return errorResponse(new ApiError(500, "internal", "Something went wrong"));
+      return failure(e);
     }
   };
 }

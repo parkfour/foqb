@@ -97,6 +97,9 @@ export async function submitSplitTransaction(
   supabase: SupabaseClient,
   bankTransactionId: string,
   splitLines: SplitLineInput[],
+  // For a row on an account in another currency: the rate to book it at,
+  // instead of the one it has.
+  exchangeRate: number | null = null,
 ): Promise<{ success: boolean; error?: string }> {
 
   const { data: tx, error: txError } = await supabase
@@ -113,6 +116,10 @@ export async function submitSplitTransaction(
     return { success: false, error: "Only unreconciled transactions can be split" };
   }
 
+  if (splitLines.some((line) => line.account_id === tx.account_id)) {
+    return { success: false, error: "Choose an account other than the one the transaction is in" };
+  }
+
   const validation = validateSplitTransaction(Number(tx.amount), splitLines);
   if (!validation.isValid) {
     return {
@@ -126,13 +133,17 @@ export async function submitSplitTransaction(
 
   const lines = buildSplitJournalLines(tx.account_id, Number(tx.amount), tx.name, splitLines);
 
-  const { error: postError } = await supabase.rpc("post_journal_entry", {
+  const entry = {
     p_org_id: tx.organization_id,
     p_entry_date: tx.date,
     p_memo: tx.name,
     p_lines: lines,
     p_bank_transaction_id: tx.id,
-  });
+  };
+  const { error: postError } =
+    exchangeRate === null
+      ? await supabase.rpc("post_journal_entry", entry)
+      : await supabase.rpc("post_bank_transaction_at_rate", { ...entry, p_exchange_rate: exchangeRate });
 
   if (postError) {
     return { success: false, error: postError.message };

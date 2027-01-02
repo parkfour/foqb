@@ -3,6 +3,21 @@
 What changed in each release of FOQB, for the people using it. Upgrading a
 self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
+## Unreleased
+
+Upgrading applies migration 106.
+
+- **A receipt stays with its transaction.** Changing the category of a
+  categorized bank transaction, or re-opening it and categorizing it again,
+  left its attachments behind on the voided entry. They now move to the new
+  one. Receipts left behind before this are still on the voided entries.
+- A bank transaction can no longer be categorized to the account it's in,
+  which booked an entry that cancelled itself out.
+- **More of the API** ([docs/API.md](docs/API.md)): categorize, split, ignore
+  and re-open bank transactions; list, upload, download and delete
+  attachments; net worth and income summary reports. A report on a book that
+  isn't yours now answers 403 instead of 400.
+
 ## 0.9.0 (beta) — 2026-12-30
 
 The first beta. FOQB now has what 1.0 is meant to have, for business and

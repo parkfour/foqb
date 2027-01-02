@@ -74,17 +74,19 @@ function bucketOf(row: { account_number: string; name: string; type: string }, b
 // Household-only figures: account balances (computed in the database by
 // get_balance_sheet, so there's no row limit) plus properties' estimated
 // values. Business equity is shown separately by the dashboard.
-// `today` is the book's date (bookToday), not the server's.
+// `today` is the book's date (bookToday), not the server's. saveSnapshot
+// off only works the figures out (the API's report, for any date).
 export async function calculateHouseholdNetWorth(
   orgId: string,
   today: string,
   supabaseClient?: Awaited<ReturnType<typeof createClient>>,
+  { saveSnapshot = true }: { saveSnapshot?: boolean } = {},
 ): Promise<NetWorthSnapshotData> {
   const supabase = supabaseClient ?? (await createClient());
 
   const [{ data: balances, error }, { data: properties }, { data: fed }, holdings] = await Promise.all([
     supabase.rpc("get_balance_sheet", { p_org_id: orgId, p_as_of_date: today }),
-    supabase.from("properties").select("name, kind, estimated_value, purchase_price").eq("organization_id", orgId),
+    supabase.from("properties").select("name, kind, estimated_value, purchase_price, purchase_date").eq("organization_id", orgId),
     supabase.from("accounts").select("id").eq("organization_id", orgId).eq("has_bank_feed", true),
     fetchHoldings(supabase, orgId, today),
   ]);
@@ -119,7 +121,9 @@ export async function calculateHouseholdNetWorth(
     if (bucket) add({ bucket, name: row.name, amount: Number(row.balance) + (gain ?? 0), href: `/reports/account/${row.account_id}?from=networth` });
   }
 
-  for (const p of (properties ?? []) as { name: string | null; kind: string | null; estimated_value: number | string | null; purchase_price: number | string | null }[]) {
+  for (const p of (properties ?? []) as { name: string | null; kind: string | null; estimated_value: number | string | null; purchase_price: number | string | null; purchase_date: string | null }[]) {
+    // Not yet bought on that date, as in fetchNetWorthHistory.
+    if (p.purchase_date && p.purchase_date > today) continue;
     add({ bucket: p.kind === "other" ? "vehicles" : "real_estate", name: p.name ?? "Property", amount: Number(p.estimated_value ?? p.purchase_price ?? 0), href: "/properties" });
   }
 
@@ -135,17 +139,19 @@ export async function calculateHouseholdNetWorth(
 
   // Today's point on the chart. Viewers can't write it, which is fine: the
   // next writer to look records it.
-  await supabase.from("net_worth_snapshots").upsert(
-    {
-      organization_id: orgId,
-      date: today,
-      total_assets: totalAssets,
-      total_liabilities: totalLiabilities,
-      net_worth: netWorth,
-      breakdown,
-    },
-    { onConflict: "organization_id,date" },
-  );
+  if (saveSnapshot) {
+    await supabase.from("net_worth_snapshots").upsert(
+      {
+        organization_id: orgId,
+        date: today,
+        total_assets: totalAssets,
+        total_liabilities: totalLiabilities,
+        net_worth: netWorth,
+        breakdown,
+      },
+      { onConflict: "organization_id,date" },
+    );
+  }
 
   return {
     organizationId: orgId,
