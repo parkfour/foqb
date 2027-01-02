@@ -13,6 +13,7 @@ Upgrading applies migrations 106 and 107.
   one. Receipts left behind before this are still on the voided entries.
 - A bank transaction can no longer be categorized to the account it's in,
   which booked an entry that cancelled itself out.
+- Net worth leaves out a property whose purchase date hasn't come yet.
 - **More of the API** ([docs/API.md](docs/API.md)): categorize, split, ignore
   and re-open bank transactions; list, upload, download and delete
   attachments; net worth and income summary reports; classes, customers,

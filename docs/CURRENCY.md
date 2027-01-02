@@ -27,7 +27,8 @@ amount in both currencies, and its rate can be set (when there was no
 quote) or changed until it's booked. Categorizing, splitting, rules and
 transfers then book it like any other row: the bank line keeps its amount
 in the account's currency, and every amount is converted at the row's rate.
-A row with no rate can't be booked until it has one.
+A row with no rate can't be booked until it has one. Through the
+[API](API.md), `exchange_rate` on the categorize request sets it.
 
 ## Foreign amounts on other lines
 

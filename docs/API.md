@@ -124,5 +124,24 @@ curl -X POST https://your.foqb/api/v1/journal-entries \
        "lines":[{"account_id":"…","debit":1800},{"account_id":"…","credit":1800}]}'
 ```
 
+Example: sort a bank transaction and keep its receipt. The answer to the
+first request has the `journal_entry_id` the second one needs. Split amounts
+are always above zero, whichever way the money went, and add up to the
+transaction.
+
+```sh
+curl -X POST https://your.foqb/api/v1/bank-transactions/$TRANSACTION/categorize \
+  -H "Authorization: Bearer foqb_pat_…" -H "Content-Type: application/json" \
+  -d '{"splits":[{"account_id":"…","amount":40},{"account_id":"…","amount":12.5,"memo":"Gift"}]}'
+
+curl -X POST https://your.foqb/api/v1/journal-entries/$ENTRY/attachments \
+  -H "Authorization: Bearer foqb_pat_…" -F "file=@receipt.jpg"
+```
+
+The entry id changes when the transaction's category does, so read it again
+from the transaction rather than keeping it.
+
+To book a transfer, categorize the transaction to the other account.
+
 Not yet in the API: editing or deleting rules, changing budgets, sending an
 invoice, estimates, and credit memos (use the app).

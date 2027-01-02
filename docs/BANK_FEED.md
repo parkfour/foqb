@@ -101,7 +101,8 @@ lifts that, as for webhooks and mail servers).
 - **Re-opening.** "Re-open" voids a categorized transaction's entry and
   sends it back to be categorized, or split, again. That's refused once
   it's part of a bank reconciliation, an invoice or bill payment, or a
-  locked period (`reopen_blocker`). An ignored transaction can be restored
+  locked period (`reopen_blocker`). Its receipts come along when it's
+  categorized again; its tags don't. An ignored transaction can be restored
   the same way.
 - **Finding and fixing.** Bank Transactions lists the whole feed, newest
   first, 100 to a page, with a search on the description and filters for
@@ -193,6 +194,12 @@ bill's number under Bills, or **Receipts** beside a categorized
 transaction in the register) and use **+ Attach a receipt or document**.
 The Enter Bill form takes them too. Owners and accountants can attach and
 remove files; viewers can open them.
+
+Changing a bank transaction's category, or re-opening it and categorizing it
+again, voids its entry and books a new one; its attachments move to the new
+entry (`supabase/migrations/20260101000106_carry_attachments.sql`). Before
+that migration they stayed behind: look for an older one on the voided entry
+in Journal Entries.
 
 The type is worked out from the file itself, not its name, and nothing
 else is accepted. Files are kept in the database (`attachments`), with the

@@ -49,7 +49,8 @@ menu just leaves them out.
 - **Every figure opens what's in it**: each tile, section heading and row
   lists the accounts and properties behind it, each linked to its ledger
   or to Properties.
-- **Properties** (below) are added at their estimated value.
+- **Properties** (below) are added at their estimated value, from their
+  purchase date on.
 - **Business equity**: if you own business organizations in FOQB, their book
   equity (assets − liabilities) is listed, and you can tick "Include in Net
   Worth". Each business counts in full, not by your ownership share. One
