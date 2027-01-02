@@ -1,8 +1,8 @@
 import { ApiError } from "@/lib/api/auth";
+import { BANK_TRANSACTION_COLUMNS } from "@/lib/api/columns";
 import { apiRoute, badRequest, fromDatabase, isUuid } from "@/lib/api/v1";
 import { submitSplitTransaction, type SplitLineInput } from "@/lib/transactions/split";
 
-const TX_COLUMNS = "id, account_id, date, name, amount, status, journal_entry_id, cleared";
 
 function parseTagIds(raw: unknown): string[] {
   if (raw === undefined || raw === null) return [];
@@ -144,7 +144,7 @@ export const POST = apiRoute(async (ctx) => {
 
   const { data: updated, error: readError } = await ctx.caller.supabase
     .from("bank_transactions")
-    .select(TX_COLUMNS)
+    .select(BANK_TRANSACTION_COLUMNS)
     .eq("id", id)
     .single();
   if (readError) throw fromDatabase(readError);

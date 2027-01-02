@@ -1,3 +1,5 @@
+import { addBankRows } from "@/lib/api/bank-rows";
+import { BANK_TRANSACTION_COLUMNS } from "@/lib/api/columns";
 import { apiRoute, badRequest, fromDatabase, isUuid, listResult } from "@/lib/api/v1";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -8,7 +10,7 @@ export const GET = apiRoute(async (ctx) => {
   const page = ctx.page();
   let query = ctx.caller.supabase
     .from("bank_transactions")
-    .select("id, account_id, date, name, amount, status, journal_entry_id, cleared", { count: "exact" })
+    .select(BANK_TRANSACTION_COLUMNS, { count: "exact" })
     .eq("organization_id", ctx.orgId())
     .order("date", { ascending: false })
     .order("id")
@@ -32,3 +34,7 @@ export const GET = apiRoute(async (ctx) => {
   if (error) throw fromDatabase(error);
   return listResult(data, count, page);
 });
+
+// POST /api/v1/bank-transactions: add some to an account, for a book whose
+// bank isn't connected (lib/api/bank-rows.ts).
+export const POST = apiRoute(addBankRows);

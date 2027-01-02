@@ -1,8 +1,7 @@
+import { todayInBook } from "@/lib/api/accounts";
 import { ApiError } from "@/lib/api/auth";
-import { apiRoute, badRequest, forbidden, fromDatabase, isDate, isUuid } from "@/lib/api/v1";
+import { apiRoute, badRequest, fromDatabase, isDate, isUuid } from "@/lib/api/v1";
 import { calculateHouseholdNetWorth, fetchNetWorthHistory, withTodaysPoint } from "@/lib/net-worth/engine";
-import { instanceTimezone } from "@/lib/org/book-clock";
-import { localDate } from "@/lib/time/book-time";
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -49,14 +48,7 @@ export const GET = apiRoute(async (ctx) => {
     case "trial-balance":
       return rpc("get_trial_balance", { p_org_id: orgId, p_as_of_date: date("as_of") });
     case "net-worth": {
-      const { data: org, error: orgError } = await ctx.caller.supabase
-        .from("organizations")
-        .select("timezone")
-        .eq("id", orgId)
-        .maybeSingle();
-      if (orgError) throw fromDatabase(orgError);
-      if (!org) throw forbidden();
-      const today = localDate((org as { timezone: string | null }).timezone ?? instanceTimezone());
+      const today = await todayInBook(ctx.caller.supabase, orgId);
       const asOf = ctx.query("as_of") ? date("as_of") : today;
       if (asOf > today) throw badRequest("as_of can't be after today");
 

@@ -67,7 +67,11 @@ const records = {
   Account: record({
     id: uuid, account_number: str, name: str, type: { enum: ["asset", "liability", "equity", "revenue", "expense"] },
     currency: orNull(str), is_active: bool,
+    balance: { ...num, description: "As of as_of, in the book's currency; above zero on the account's usual side" },
+    bank_balance: { ...orNull(num), description: "What the bank last reported, for a linked account" },
+    bank_balance_at: orNull(time),
   }),
+  LedgerLine: record({ entry_id: uuid, entry_date: date, memo: orNull(str), description: orNull(str), debit: num, credit: num }),
   Class: record({ id: uuid, name: str, is_active: bool }),
   Customer: record({ id: uuid, name: str, email: orNull(str), phone: orNull(str), billing_address: orNull(str), is_active: bool }),
   Vendor: record({ id: uuid, name: str, email: orNull(str), phone: orNull(str), address: orNull(str), is_1099: bool, is_active: bool }),
@@ -93,6 +97,11 @@ const records = {
   BankTransaction: record({
     id: uuid, account_id: orNull(uuid), date, name: str, amount: { ...num, description: "Below zero for money out, in the account's currency" },
     status: { enum: ["unreconciled", "matched", "ignored"] }, journal_entry_id: orNull(uuid), cleared: bool,
+  }),
+  AddedBankTransaction: record({
+    id: uuid, account_id: uuid, date, name: str, amount: num, status: { enum: ["unreconciled", "matched", "ignored"] },
+    journal_entry_id: orNull(uuid), cleared: bool, external_id: str,
+    added: { ...bool, description: "False when it was there from before, and left as it was" },
   }),
   Invoice: record({
     id: uuid, customer_id: uuid, invoice_number: str, invoice_date: date, due_date: orNull(date), status: str,
@@ -226,7 +235,15 @@ export const openApiDocument = {
       "200": { description: "Books", content: { "application/json": { schema: { type: "object", properties: { data: array(ref("Organization")) }, required: ["data"] } } } },
     } } },
     "/me": { get: { summary: "Who the token belongs to, and the token", responses: ok("You", false, "Me") } },
-    "/accounts": { get: { summary: "Chart of accounts", parameters: [org, q("type"), ...paging], responses: ok("Accounts", true, "Account") } },
+    "/accounts": { get: { summary: "Chart of accounts", parameters: [org, q("type"), q("is_active", bool), q("as_of", date), ...paging], responses: ok("Accounts", true, "Account") } },
+    "/accounts/{id}": { get: { summary: "One account, with its balance", parameters: [path("id"), q("as_of", date)], responses: ok("The account", false, "Account") } },
+    "/accounts/{id}/ledger": {
+      get: {
+        summary: "What was posted to an account, newest first",
+        parameters: [path("id"), q("start", date), q("end", date), ...paging],
+        responses: ok("Lines", true, "LedgerLine"),
+      },
+    },
     "/journal-entries": {
       get: {
         summary: "Journal entries, newest first",
@@ -283,6 +300,54 @@ export const openApiDocument = {
         parameters: [org, q("status", { enum: ["unreconciled", "matched", "ignored"] }), q("account_id", uuid), q("from", date), q("to", date), ...paging],
         responses: ok("Rows", true, "BankTransaction"),
       },
+      post: {
+        summary: "Add bank transactions to an account, for a book whose bank isn't connected. One sent again (by external_id) isn't added again",
+        parameters: [idem],
+        requestBody: body(
+          {
+            organization_id: uuid,
+            account_id: uuid,
+            transactions: {
+              type: "array",
+              minItems: 1,
+              maxItems: 200,
+              items: {
+                type: "object",
+                properties: {
+                  external_id: { type: "string", maxLength: 255, description: "Your own id for it, never reused in the account" },
+                  date,
+                  name: { type: "string", maxLength: 255 },
+                  amount: { ...num, description: "Below zero for money out, a card's purchases included" },
+                },
+                required: ["external_id", "date", "name", "amount"],
+              },
+            },
+          },
+          ["organization_id", "account_id", "transactions"],
+        ),
+        responses: {
+          ...created("The transactions as they are now, some booked by the book's rules"),
+          "201": {
+            description: "The transactions as they are now, some booked by the book's rules",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: array(ref("AddedBankTransaction")),
+                    meta: record({ added: { type: "integer" }, already_there: { type: "integer" } }),
+                  },
+                  required: ["data", "meta"],
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/bank-transactions/{id}": {
+      get: { summary: "One bank transaction", parameters: [path("id")], responses: ok("The transaction", false, "BankTransaction") },
+      delete: { summary: "Delete an ignored bank transaction", parameters: [path("id"), idem], responses: ok("Deleted") },
     },
     "/bank-transactions/{id}/categorize": {
       post: {

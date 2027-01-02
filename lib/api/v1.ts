@@ -38,6 +38,9 @@ export function isDate(value: unknown): value is string {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }
 
+// At most two decimals, at any size.
+export const isCents = (value: number): boolean => Number(value.toFixed(2)) === value;
+
 export function badRequest(message: string, details?: unknown): ApiError {
   return new ApiError(400, "invalid_request", message, details);
 }

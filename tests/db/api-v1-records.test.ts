@@ -3,7 +3,7 @@ import { Client } from "pg";
 import { NextRequest } from "next/server";
 import { addMember, createAccount, createOrg, createUser, newId } from "./helpers";
 import { removeBooks, restClientAs } from "./rest";
-import { openApiDocument } from "@/lib/api/openapi";
+import { check, schemas } from "./api-schema";
 
 // The /api/v1 lists, invoices, bills and payments against the real
 // database, each answer held to the OpenAPI document's schema for it.
@@ -36,23 +36,6 @@ import * as accounts from "@/app/api/v1/accounts/route";
 import * as organizations from "@/app/api/v1/organizations/route";
 import * as entries from "@/app/api/v1/journal-entries/route";
 import * as feed from "@/app/api/v1/bank-transactions/route";
-
-type Schema = { $ref?: string; type?: string | string[]; enum?: unknown[]; properties?: Record<string, Schema>; items?: Schema };
-const schemas = openApiDocument.components.schemas as unknown as Record<string, Schema>;
-
-// Throws where a value isn't what the schema says, a field too many included.
-function check(schema: Schema, value: unknown, at = "data"): void {
-  if (schema.$ref) return check(schemas[schema.$ref.split("/").pop()!], value, at);
-  if (schema.enum) return expect(schema.enum, at).toContain(value);
-  const types = [schema.type].flat();
-  const actual = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
-  expect(types.map((t) => (t === "integer" ? "number" : t)), at).toContain(actual);
-  if (actual === "array") (value as unknown[]).forEach((v, i) => check(schema.items!, v, `${at}[${i}]`));
-  if (actual === "object") {
-    expect(Object.keys(value as object).sort(), at).toEqual(Object.keys(schema.properties!).sort());
-    for (const [key, child] of Object.entries(schema.properties!)) check(child, (value as Record<string, unknown>)[key], `${at}.${key}`);
-  }
-}
 
 type Handler = (req: NextRequest, route: { params: Promise<never> }) => Promise<Response>;
 

@@ -79,14 +79,17 @@ sign-in record.
 | --- | --- |
 | `GET /organizations` | Your books, with your role in each |
 | `GET /me` | Who the token belongs to (`email`, whether two-factor is on) and the token's own name, scopes and expiry |
-| `GET /accounts` | Chart of accounts (`type` to filter) |
+| `GET /accounts` | Chart of accounts (`type`, `is_active`) with each `balance` as of `as_of` (today), in the book's currency; `bank_balance` is what a linked bank last reported |
+| `GET /accounts/{id}`, `GET /accounts/{id}/ledger` | One account; what was posted to it, newest first (`start`, `end`) |
 | `GET /journal-entries` | Entries, newest first (`from`, `to`, `status`, `tag_id`) |
 | `POST /journal-entries` | Post a balanced entry: `entry_date`, `memo`, `lines[]` of `account_id` with `debit` or `credit`, optional `description`, `class_id`, `foreign_currency` + `foreign_amount` + `exchange_rate` |
 | `GET /journal-entries/{id}` | One entry with its lines and tags |
 | `POST /journal-entries/{id}/void` | Void a posted entry (not one booked from the bank feed: re-open it with `/bank-transactions/{id}/reopen`) |
 | `GET /journal-entries/{id}/attachments`, `POST /journal-entries/{id}/attachments` | List attachments on an entry, or attach a PDF or photo (`multipart/form-data` with field `file`, up to 4 MB) |
 | `GET /attachments/{id}`, `DELETE /attachments/{id}` | Download an attachment (`?download` for attachment disposition) or delete it |
-| `GET /bank-transactions` | Bank feed rows (`status`, `account_id`, `from`, `to`) |
+| `GET /bank-transactions`, `GET /bank-transactions/{id}` | Bank feed rows (`status`, `account_id`, `from`, `to`); one |
+| `POST /bank-transactions` | Add up to 200 to an account, for a bank that isn't connected (below) |
+| `DELETE /bank-transactions/{id}` | Delete one that's ignored |
 | `POST /bank-transactions/{id}/categorize` | Categorize (`account_id`, optional `class_id`, `memo`) or split (`splits[]`) an unreconciled row; optional `tag_ids[]`, and `exchange_rate` for an account in another currency. On a matched row only `account_id` and `tag_ids[]` (added to the ones it has); re-open it to change the rest (attachments come along when it's booked again; tags don't) |
 | `POST /bank-transactions/{id}/ignore` | Ignore an unreconciled bank transaction |
 | `POST /bank-transactions/{id}/reopen` | Return a categorized or ignored bank transaction to unreconciled |
@@ -123,6 +126,25 @@ curl -X POST https://your.foqb/api/v1/journal-entries \
   -d '{"organization_id":"…","entry_date":"2026-03-01","memo":"Rent",
        "lines":[{"account_id":"…","debit":1800},{"account_id":"…","credit":1800}]}'
 ```
+
+Example: bring in bank transactions yourself, with no Plaid or SimpleFIN. They
+go through the book's rules and transfer matching like any bank feed, and wait
+to be categorized if nothing matches.
+
+```sh
+curl -X POST https://your.foqb/api/v1/bank-transactions \
+  -H "Authorization: Bearer foqb_pat_…" -H "Content-Type: application/json" \
+  -d '{"organization_id":"…","account_id":"…","transactions":[
+       {"external_id":"2026-03-02-0001","date":"2026-03-02","name":"GROCER","amount":-52.5}]}'
+```
+
+`external_id` is your own id for the transaction. Sending it again changes
+nothing and answers `"added": false`, so a script can send the same days twice.
+So does one the account already has from a statement or a past bank connection:
+the same day and amount. Money out is below zero, on a card too. An account a
+bank connection is filling answers 409 `bank_connected`. To be rid of a
+transaction for good, ignore it rather than delete it: a deleted one is added
+again the next time it's sent.
 
 Example: sort a bank transaction and keep its receipt. The answer to the
 first request has the `journal_entry_id` the second one needs. Split amounts

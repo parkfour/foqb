@@ -18,8 +18,13 @@ Upgrading applies migrations 106 and 107.
   and re-open bank transactions; list, upload, download and delete
   attachments; net worth and income summary reports; classes, customers,
   vendors and items; invoice and bill payments and voiding; and who a token
-  belongs to. Its OpenAPI description now says what each record holds. A
+  belongs to; account balances and what was posted to an account. A book with
+  no Plaid or SimpleFIN can have its bank transactions sent in by a script.
+  Its OpenAPI description now says what each record holds. A
   report on a book that isn't yours now answers 403 instead of 400.
+- A bank account that's no longer linked kept its bank's last balance, and
+  the next sync of another bank could change its opening balance to cancel out
+  a statement imported since. It now stays as it was.
 - **Paying an invoice or bill from an account in another currency is
   refused.** Matching a EUR 100 bank transaction to a $100 invoice marked it
   paid, but moved receivables by the converted amount. This didn't affect

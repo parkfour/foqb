@@ -18,6 +18,7 @@ interface LinkedAccount {
   id: string;
   type: string;
   bank_balance: number;
+  bank_balance_at: string | null;
 }
 
 // What the account held before its first imported row. For a card or loan
@@ -128,14 +129,19 @@ export async function setOpeningBalance(
 export async function bookOpeningBalances(supabase: SupabaseClient, organizationId: string): Promise<void> {
   const { data: accounts } = await supabase
     .from("accounts")
-    .select("id, type, bank_balance")
+    .select("id, type, bank_balance, bank_balance_at")
     .eq("organization_id", organizationId)
     .not("bank_balance", "is", null);
 
   for (const account of (accounts ?? []) as LinkedAccount[]) {
-    const rows = await readAllRows<{ date: string; amount: number }>((from, to) =>
-      supabase.from("bank_transactions").select("date, amount").eq("account_id", account.id).order("id").range(from, to),
+    const all = await readAllRows<{ date: string; amount: number; external_account_id: string | null }>((from, to) =>
+      supabase.from("bank_transactions").select("date, amount, external_account_id").eq("account_id", account.id).order("id").range(from, to),
     );
+    // An account no longer linked keeps the last balance its bank gave. Rows
+    // added since by hand (the API, a statement) aren't in it, and taking
+    // them off would cancel them out.
+    const balanceDate = account.bank_balance_at?.slice(0, 10);
+    const rows = all.filter((r) => !(balanceDate && r.date > balanceDate && ["api", "statement"].includes(r.external_account_id ?? "")));
     if (rows.length === 0) continue;
     const firstDate = rows.reduce((min, r) => (r.date < min ? r.date : min), rows[0].date);
     const importedTotal = rows.reduce((sum, r) => sum + Number(r.amount), 0);

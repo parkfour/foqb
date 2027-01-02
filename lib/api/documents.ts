@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/auth";
-import { apiRoute, badRequest, forbidden, fromDatabase, isDate, isUuid, listResult } from "@/lib/api/v1";
+import { apiRoute, badRequest, forbidden, fromDatabase, isCents, isDate, isUuid, listResult } from "@/lib/api/v1";
 import { recordPayment } from "@/lib/ar/record-payment";
 import { voidBillById, voidInvoiceById } from "@/lib/ar/void-document";
 
@@ -105,7 +105,7 @@ export const payDocument = (kind: Kind) =>
     };
     const cents = (field: string) => {
       const value = positive(field);
-      if (value !== null && Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) throw badRequest(`${field} has at most two decimals`);
+      if (value !== null && !isCents(value as number)) throw badRequest(`${field} has at most two decimals`);
       return value;
     };
     const amount = cents("amount");
