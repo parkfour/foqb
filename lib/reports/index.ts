@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "@/lib/time/book-time";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -31,8 +32,9 @@ export interface BalanceSheetRow {
 export async function fetchTrialBalance(
   orgId: string,
   asOfDate: string,
+  client?: SupabaseClient,
 ): Promise<TrialBalanceRow[]> {
-  const supabase = await createClient();
+  const supabase = client ?? (await createClient());
   const { data, error } = await supabase.rpc("get_trial_balance", {
     p_org_id: orgId,
     p_as_of_date: asOfDate,

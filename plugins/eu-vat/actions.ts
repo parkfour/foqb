@@ -8,7 +8,8 @@ import { canWrite, getCurrentUserRole } from "@/lib/org/current";
 import { getPluginData, setPluginData } from "@/lib/plugins/data";
 import { getOrgEnabledPluginIds } from "@/lib/plugins/settings";
 import { EU_STANDARD_RATES, isVatNumberShape } from "./rates";
-import { vatSummary, type SummaryInvoice, type VatSummary } from "./summary";
+import { vatReport } from "./report";
+import type { VatSummary } from "./summary";
 
 const PLUGIN = "eu-vat";
 
@@ -117,54 +118,9 @@ export async function addVatRate(orgId: string, name: string, rate: number): Pro
   }
 }
 
-interface RawInvoice {
-  id: string;
-  customer_id: string;
-  tax_rate: number;
-  tax_amount: number;
-  invoice_lines: { amount: number }[];
-  invoice_taxes: { name: string; rate: number; amount: number }[];
-}
-
 export async function getVatSummary(orgId: string, start: string, end: string): Promise<Result<VatSummary>> {
   try {
-    const supabase = await open(orgId, false);
-    const [settings, reverseCharge, { data: invoices, error }] = await Promise.all([
-      getPluginData<VatSettings>(supabase, orgId, PLUGIN, "settings"),
-      getPluginData<ReverseChargeCustomers>(supabase, orgId, PLUGIN, "reverse-charge"),
-      supabase
-        .from("invoices")
-        .select("id, customer_id, tax_rate, tax_amount, invoice_lines(amount), invoice_taxes(name, rate, amount)")
-        .eq("organization_id", orgId)
-        .neq("status", "void")
-        .gte("invoice_date", start)
-        .lte("invoice_date", end),
-    ]);
-    if (error) throw new Error(error.message);
-
-    let inputVat = 0;
-    if (settings?.inputAccountId) {
-      const { data: lines, error: ledgerError } = await supabase.rpc("get_account_ledger", {
-        p_org_id: orgId,
-        p_account_id: settings.inputAccountId,
-        p_start_date: start,
-        p_end_date: end,
-      });
-      if (ledgerError) throw new Error(ledgerError.message);
-      inputVat = ((lines ?? []) as { debit: number; credit: number }[]).reduce((s, l) => s + Number(l.debit) - Number(l.credit), 0);
-    }
-
-    const rows: SummaryInvoice[] = ((invoices ?? []) as RawInvoice[]).map((i) => ({
-      id: i.id,
-      customer_id: i.customer_id,
-      subtotal: i.invoice_lines.reduce((s, l) => s + Number(l.amount), 0),
-      // A single rate typed on the invoice has no named rows.
-      taxes:
-        i.invoice_taxes.length > 0 || !(Number(i.tax_amount) > 0)
-          ? i.invoice_taxes
-          : [{ name: `${Number(i.tax_rate)}%`, rate: Number(i.tax_rate), amount: Number(i.tax_amount) }],
-    }));
-    return { ok: true, value: vatSummary(rows, new Set(Object.keys(reverseCharge ?? {})), inputVat) };
+    return { ok: true, value: await vatReport(await open(orgId, false), orgId, start, end) };
   } catch (err) {
     return fail(err);
   }

@@ -6,7 +6,8 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import type { SlotComponent } from "@/lib/plugins/types";
 import { useMoney } from "@/components/providers/book-currency-provider";
-import { getPropertyValuesView, refreshPropertyValues, saveNoteBase, type ActionResult, type ValuesRow, type ValuesView } from "./actions";
+import { getPropertyValuesView, refreshPropertyValues, saveNoteBase, type ActionResult } from "./actions";
+import type { ValuesRow, ValuesView } from "./view";
 import { quarterLabel } from "./fhfa";
 import type { Estimate, ValueSource } from "./server";
 

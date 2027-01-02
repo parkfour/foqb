@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrgId, getCurrentUserRole } from "@/lib/org/current";
-import { buildOrganizationSnapshot } from "@/lib/org/export-snapshot";
+import { buildOrganizationSnapshot, snapshotResponse } from "@/lib/org/export-snapshot";
 
 export async function GET() {
   const orgId = await getCurrentOrgId();
@@ -29,10 +29,5 @@ export async function GET() {
     );
   }
 
-  return new NextResponse(JSON.stringify(snapshot, null, 2), {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="foqb-backup-${orgId}.json"`,
-    },
-  });
+  return snapshotResponse(snapshot, orgId);
 }

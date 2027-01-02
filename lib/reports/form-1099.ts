@@ -1,4 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { readAllRows } from "@/lib/supabase/read-all";
 
 // What a business paid each vendor marked for a 1099-NEC, by payment date
 // (1099s are cash basis). Payments made from a credit card account are
@@ -49,8 +51,8 @@ export function summarize1099(
     .sort((a, b) => b.paid - a.paid || a.name.localeCompare(b.name));
 }
 
-export async function fetch1099(orgId: string, year: number): Promise<Vendor1099Row[]> {
-  const supabase = await createClient();
+export async function fetch1099(orgId: string, year: number, client?: SupabaseClient): Promise<Vendor1099Row[]> {
+  const supabase = client ?? (await createClient());
   const { data: vendors, error } = await supabase
     .from("vendors")
     .select("id, name, address")
@@ -59,16 +61,19 @@ export async function fetch1099(orgId: string, year: number): Promise<Vendor1099
   if (error) throw error;
   if (!vendors?.length) return [];
 
-  const { data: payments, error: payError } = await supabase
-    .from("bill_payments")
-    .select("amount, payment_date, accounts(type), bills!inner(vendor_id, status)")
-    .eq("organization_id", orgId)
-    .gte("payment_date", `${year}-01-01`)
-    .lte("payment_date", `${year}-12-31`)
-    .in(
-      "bills.vendor_id",
-      vendors.map((v) => v.id),
-    );
-  if (payError) throw payError;
-  return summarize1099(vendors as { id: string; name: string; address: string | null }[], (payments ?? []) as unknown as PaymentRow[], year);
+  const payments = await readAllRows<PaymentRow>((from, to) =>
+    supabase
+      .from("bill_payments")
+      .select("amount, payment_date, accounts(type), bills!inner(vendor_id, status)")
+      .eq("organization_id", orgId)
+      .gte("payment_date", `${year}-01-01`)
+      .lte("payment_date", `${year}-12-31`)
+      .in(
+        "bills.vendor_id",
+        vendors.map((v) => v.id),
+      )
+      .order("id")
+      .range(from, to) as never,
+  );
+  return summarize1099(vendors as { id: string; name: string; address: string | null }[], payments, year);
 }

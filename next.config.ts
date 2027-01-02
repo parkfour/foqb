@@ -8,8 +8,12 @@ const nextConfig: NextConfig = {
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // Room for an invoice PDF sent by the email-invoices plugin.
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
-  // app/changelog reads it on each request; ship it with the server.
-  outputFileTracingIncludes: { "/changelog": ["./CHANGELOG.md"] },
+  // Read from disk on request; ship them with the server: the changelog, and
+  // the fonts of the PDFs the API makes (lib/pdf/invoice-pdf.ts).
+  outputFileTracingIncludes: {
+    "/changelog": ["./CHANGELOG.md"],
+    "/api/v1/**": ["./node_modules/pdfjs-dist/standard_fonts/LiberationSans-{Regular,Bold}.ttf"],
+  },
   env: {
     NEXT_PUBLIC_APP_VERSION: packageJson.version,
     NEXT_PUBLIC_GIT_SHA: resolveGitSha(),

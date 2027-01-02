@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { submitSplitTransaction } from "@/lib/transactions/split";
+import { decryptToken } from "@/lib/crypto/token-encryption";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { dayBefore, equityAccountId, OPENING_BALANCE_MEMO, openingEntryLines } from "@/lib/bank/opening-balance";
 import { scheduledBalance, splitPayment } from "./schedule";
@@ -109,7 +110,7 @@ export async function categorizeNotePayment(
 // Books the payments already waiting in the feed, oldest first so each
 // one's interest is figured on the balance the one before left.
 export async function bookWaitingPayments(supabase: SupabaseClient, organizationId: string, noteId: string): Promise<number> {
-  const { data } = await supabase.from("mortgage_notes").select(NOTE_COLUMNS).eq("id", noteId).maybeSingle();
+  const { data } = await supabase.from("mortgage_notes").select(NOTE_COLUMNS).eq("id", noteId).eq("organization_id", organizationId).maybeSingle();
   if (!data) return 0;
   const note = toNote(data);
   const rows = await readAllRows<{ id: string; date: string; name: string; amount: number }>((from, to) =>
@@ -268,6 +269,76 @@ export async function form1098(supabase: SupabaseClient, note: MortgageNote, yea
     principalReceived: principal.credits,
     escrowReceived: escrow.credits,
     escrowPaidOut: escrow.debits,
+  };
+}
+
+export function revealTin(encrypted: string | null): string | null {
+  if (!encrypted) return null;
+  try {
+    return decryptToken(encrypted);
+  } catch {
+    return null;
+  }
+}
+
+export interface NoteSummary {
+  id: string;
+  name: string;
+  borrowerName: string;
+  matchText: string;
+  annualRate: number;
+  paymentAmount: number;
+  escrowAmount: number;
+  balance: number;
+  borrowerTinLast4: string | null;
+}
+
+// For owners and accountants: callers check.
+export async function listNotes(supabase: SupabaseClient, organizationId: string): Promise<NoteSummary[]> {
+  const { data, error } = await supabase
+    .from("mortgage_notes")
+    .select(`${NOTE_COLUMNS}, borrower_tin_encrypted`)
+    .eq("organization_id", organizationId)
+    .order("name");
+  if (error) throw error;
+  return Promise.all(
+    (data ?? []).map(async (n) => ({
+      id: n.id,
+      name: n.name,
+      borrowerName: n.borrower_name,
+      matchText: n.match_text,
+      annualRate: Number(n.annual_rate),
+      paymentAmount: Number(n.payment_amount),
+      escrowAmount: Number(n.escrow_amount),
+      balance: await balanceThrough(supabase, n.note_account_id, "9999-12-31"),
+      borrowerTinLast4: revealTin(n.borrower_tin_encrypted)?.slice(-4) ?? null,
+    })),
+  );
+}
+
+export interface Form1098Report extends Form1098 {
+  note: string;
+  borrower: { name: string; address: string | null; tin: string | null };
+  lender: { name: string | null; address: string | null; tin: string | null };
+  propertyAddress: string | null;
+}
+
+// Null if the note isn't in the book. For owners and accountants, too.
+export async function noteForm1098(supabase: SupabaseClient, organizationId: string, noteId: string, year: number): Promise<Form1098Report | null> {
+  const { data, error } = await supabase
+    .from("mortgage_notes")
+    .select(`${NOTE_COLUMNS}, borrower_address, borrower_tin_encrypted, lender_name, lender_address, lender_tin_encrypted, property_address`)
+    .eq("id", noteId)
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    ...(await form1098(supabase, toNote(data), year)),
+    note: data.name,
+    borrower: { name: data.borrower_name, address: data.borrower_address, tin: revealTin(data.borrower_tin_encrypted) },
+    lender: { name: data.lender_name, address: data.lender_address, tin: revealTin(data.lender_tin_encrypted) },
+    propertyAddress: data.property_address,
   };
 }
 

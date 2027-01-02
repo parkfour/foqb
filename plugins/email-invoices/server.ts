@@ -5,8 +5,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { ServerPluginParts } from "@/lib/plugins/types";
 import { REMINDER_INTERVAL_SECONDS, sendDueReminders } from "./reminders";
 import { loadMailServer, sendMail } from "./mailer";
+import { emailInvoicesApi } from "./api";
 
 export const emailInvoicesServer: ServerPluginParts = {
+  api: emailInvoicesApi,
   jobs: [{ name: "invoice-reminders", minIntervalSeconds: REMINDER_INTERVAL_SECONDS, run: sendDueReminders }],
   // The book's mail server, for FOQB and other plugins (sendBookMail).
   mailer: {

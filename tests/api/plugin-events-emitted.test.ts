@@ -143,20 +143,21 @@ describe("estimates", () => {
   });
 
   it("fires estimate:status_changed when the status changes, not when it was already that", async () => {
-    useClient({ tables: { estimates: { update: ok([{ estimate_number: "EST-1" }]) } } });
+    const estimate = (status: string) => ok({ organization_id: "org-1", estimate_number: "EST-1", status });
+    useClient({ tables: { estimates: { select: estimate("open"), update: ok([{ id: "est-1" }]) } } });
     await setEstimateStatus(form({ id: "est-1", status: "accepted" }));
     expect(emitted()).toEqual([
       ["estimate:status_changed", { estimateId: "est-1", estimateNumber: "EST-1", status: "accepted", invoiceId: null, orgId: "org-1" }],
     ]);
 
     emitHookMock.mockReset();
-    useClient({ tables: { estimates: { update: ok([]) } } });
+    useClient({ tables: { estimates: { select: estimate("accepted"), update: ok([{ id: "est-1" }]) } } });
     await setEstimateStatus(form({ id: "est-1", status: "accepted" }));
     expect(emitted()).toEqual([]);
   });
 
   it("fires estimate:status_changed with the invoice when it's turned into one, and not when the invoice fails", async () => {
-    const estimate = { customer_id: "c1", estimate_number: "EST-1", status: "accepted", tax_rate: 0, tax_rate_ids: [], estimate_lines: [] };
+    const estimate = { organization_id: "org-1", customer_id: "c1", estimate_number: "EST-1", status: "accepted", tax_rate: 0, tax_rate_ids: [], estimate_lines: [] };
     useClient({ user: { id: "u1" }, tables: { estimates: { select: ok(estimate), update: ok([{ id: "est-1" }]) } } });
     createInvoiceMock.mockResolvedValue({ id: "inv-9", journalEntryId: "je-9" });
     await expect(convertEstimateToInvoice({ error: null }, form({ id: "est-1", invoiceNumber: "INV-9", invoiceDate: "2026-10-26" }))).rejects.toThrow(

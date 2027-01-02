@@ -375,3 +375,26 @@ export async function upsertMonthlyBudget(
     throw new Error(`Failed to upsert monthly budget: ${error.message}`);
   }
 }
+
+/**
+ * Copies last month's budgets into this one, over any it has for the same
+ * accounts. How many were copied.
+ */
+export async function copyPreviousBudget(supabase: SupabaseClient, orgId: string, yearMonth: string): Promise<number> {
+  const [year, month] = yearMonth.split("-").map(Number);
+  const previous = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7);
+  const { data, error } = await supabase
+    .from("monthly_budgets")
+    .select("account_id, budgeted_amount, notes")
+    .eq("organization_id", orgId)
+    .eq("year_month", previous);
+  if (error) throw Object.assign(new Error(error.message), { code: error.code });
+  if (!data?.length) return 0;
+
+  const { error: saveError } = await supabase.from("monthly_budgets").upsert(
+    data.map((b) => ({ ...b, organization_id: orgId, year_month: yearMonth, updated_at: new Date().toISOString() })),
+    { onConflict: "organization_id,account_id,year_month" },
+  );
+  if (saveError) throw Object.assign(new Error(saveError.message), { code: saveError.code });
+  return data.length;
+}

@@ -302,6 +302,39 @@ export interface ServerPluginParts {
   mailer?: BookMailer;
   bankFeed?: BankFeedSource;
   salesTaxLookup?: SalesTaxLookup;
+  // Endpoints at /api/v1/plugins/<plugin id>/<path>.
+  api?: PluginApiRoute[];
+}
+
+// One endpoint of the plugin's. Before run, FOQB has checked the token, that
+// the book is the caller's, that the plugin is on in it, and the access
+// below. What the request names (an invoice's id, say) is still the
+// plugin's to check against the book.
+export interface PluginApiRoute {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  // No slash at either end; {name} parts arrive in params: "invoices/{id}/send".
+  path: string;
+  summary: string;
+  // Who may call it: any member, those who can write (owners and
+  // accountants), or owners. Unset: members for a GET, writers otherwise.
+  access?: "member" | "writer" | "owner";
+  // The query parameters or body fields, as JSON schemas, for the API's
+  // description. They aren't enforced: check what arrives.
+  query?: Record<string, Record<string, unknown>>;
+  body?: Record<string, Record<string, unknown>>;
+  // Answers { data, meta? }. To refuse, throw an ApiError (lib/api/auth).
+  run: (request: PluginApiRequest) => Promise<{ data: unknown; meta?: Record<string, unknown>; status?: number }>;
+}
+
+export interface PluginApiRequest {
+  // The database as the caller: row-level security applies.
+  supabase: SupabaseClient;
+  userId: string;
+  organizationId: string;
+  role: "owner" | "accountant" | "viewer";
+  params: Record<string, string>;
+  query: (name: string) => string | null;
+  json: () => Promise<Record<string, unknown>>;
 }
 
 // Lines printed at the foot of an invoice and its PDF: a VAT number,

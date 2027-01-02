@@ -1,9 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ApiError, authenticate } from "@/lib/api/auth";
 import { apiRoute, badRequest, failure, fromDatabase, isUuid } from "@/lib/api/v1";
+import { ATTACHMENT_COLUMNS } from "@/lib/api/columns";
 import { MAX_ATTACHMENT_BYTES, cleanFileName, detectAttachmentType, toByteaHex } from "@/lib/attachments";
-
-const ATTACHMENT_COLUMNS = "id, file_name, content_type, size_bytes, created_at";
 
 // GET /api/v1/journal-entries/:id/attachments: list attachment metadata on an entry.
 export const GET = apiRoute(async ({ caller, params }) => {

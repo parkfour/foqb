@@ -81,6 +81,17 @@ const records = {
   }),
   SalesTaxRate: record({ id: uuid, name: str, rate: num, account_id: orNull(uuid), is_active: bool }),
   Created: record({ id: uuid, journal_entry_id: uuid }),
+  MileageTrip: record({
+    id: uuid, trip_date: date, miles: num, rate: num, purpose: str, start_place: orNull(str), end_place: orNull(str), vehicle: orNull(str),
+    journal_entry_id: orNull(uuid), amount: num, booked: { ...bool, description: "In a posted entry, so it can't be changed" },
+  }),
+  TripsBooked: record({ journal_entry_id: uuid, trips: { type: "integer" }, miles: num, amount: num }),
+  TimeEntry: record({
+    id: uuid, user_id: orNull(uuid), work_date: date, hours: num, customer_id: orNull(uuid), item_id: orNull(uuid), description: orNull(str),
+    billable: bool, rate: { ...orNull(num), description: "Per hour; null for the item's sale price" }, invoice_id: orNull(uuid),
+    invoiced: { ...bool, description: "On an invoice that isn't void, so it can't be changed" },
+  }),
+  TimeInvoiced: record({ id: uuid, journal_entry_id: uuid, time_entries: { type: "integer" } }),
   Tag: record({ id: uuid, name: str, color: orNull(str) }),
   JournalEntry: record({
     id: uuid, entry_date: date, memo: orNull(str), status: { enum: ["draft", "posted", "void"] }, source: orNull(str), external_id: orNull(str),
@@ -112,6 +123,17 @@ const records = {
     id: uuid, vendor_id: uuid, bill_number: str, bill_date: date, due_date: orNull(date), status: str,
     currency: orNull(str), exchange_rate: orNull(num), journal_entry_id: orNull(uuid),
     bill_lines: array(documentLine), bill_payments: array(payment("payment_account_id")), ...balance,
+  }),
+  Estimate: record({
+    id: uuid, customer_id: uuid, estimate_number: str, estimate_date: date, expiry_date: orNull(date),
+    status: { enum: ["open", "accepted", "declined", "invoiced"] }, tax_rate: num, tax_rate_ids: array(uuid), invoice_id: orNull(uuid),
+    estimate_lines: array(record({ item_id: orNull(uuid), account_id: uuid, description: orNull(str), quantity: num, unit_price: num })),
+    subtotal: { ...num, description: "Before tax" },
+  }),
+  CreditMemo: record({
+    id: uuid, customer_id: uuid, memo_number: str, memo_date: date, reason: orNull(str), total: num, journal_entry_id: uuid,
+    credit_memo_lines: array(record({ account_id: uuid, description: orNull(str), amount: num })),
+    applied_to_invoice_id: orNull(uuid),
   }),
   InvoicePayment: record({ id: uuid, invoice_id: uuid, invoice_status: str }),
   BillPayment: record({ id: uuid, bill_id: uuid, bill_status: str }),
@@ -150,6 +172,17 @@ const recordPaths = (at: string, item: string, one: string, fields: Record<strin
   },
 });
 
+// Logs kept by date (lib/api/logs.ts).
+const logPaths = (at: string, item: string, one: string, filters: unknown[], fields: Record<string, unknown>, required: string[]) => {
+  const paths = recordPaths(at, item, one, fields, required);
+  const each = paths[`${at}/{id}`];
+  return {
+    ...paths,
+    [at]: { ...paths[at], get: { summary: `${item} list, newest first`, parameters: [org, q("from", date), q("to", date), ...filters, ...paging], responses: ok("The list", true, item) } },
+    [`${at}/{id}`]: { ...each, delete: { summary: `Delete ${one}`, parameters: [path("id"), idem], responses: ok("Deleted") } },
+  };
+};
+
 // Invoices and bills (lib/api/documents.ts).
 const documentPaths = (kind: "invoice" | "bill", item: string, account: string) => ({
   [`/${kind}s/{id}`]: { get: { summary: `One ${kind}, with its balance`, parameters: [path("id")], responses: ok(`The ${kind}`, false, item) } },
@@ -187,6 +220,12 @@ export const openApiDocument = {
   components: {
     securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "A personal access token, foqb_pat_…" } },
     schemas: {
+      Plugins: array(
+        record({
+          id: str, name: str, version: str, description: str,
+          endpoints: array(record({ method: str, path: str, summary: str, access: { type: "string", enum: ["member", "writer", "owner"] } })),
+        }),
+      ),
       Data: { type: "object", properties: { data: {}, meta: { type: "object" } }, required: ["data"] },
       List: {
         type: "object",
@@ -234,6 +273,23 @@ export const openApiDocument = {
       ...ok("Books"),
       "200": { description: "Books", content: { "application/json": { schema: { type: "object", properties: { data: array(ref("Organization")) }, required: ["data"] } } } },
     } } },
+    "/organizations/{id}/export": {
+      get: {
+        summary: "The book's backup file, as Settings downloads it (owners only). Attachments aren't in it",
+        parameters: [path("id")],
+        responses: {
+          "200": { description: "The file, which isn't wrapped in data", content: { "application/json": { schema: { type: "object" } } } },
+          default: { description: "An error", content: { "application/json": { schema: ref("Error") } } },
+        },
+      },
+    },
+    "/plugins": {
+      get: {
+        summary: "The plugins on in the book, and the endpoints each adds under /plugins/{plugin id}/",
+        parameters: [org],
+        responses: ok("Plugins", false, "Plugins"),
+      },
+    },
     "/me": { get: { summary: "Who the token belongs to, and the token", responses: ok("You", false, "Me") } },
     "/accounts": { get: { summary: "Chart of accounts", parameters: [org, q("type"), q("is_active", bool), q("as_of", date), ...paging], responses: ok("Accounts", true, "Account") } },
     "/accounts/{id}": { get: { summary: "One account, with its balance", parameters: [path("id"), q("as_of", date)], responses: ok("The account", false, "Account") } },
@@ -283,6 +339,7 @@ export const openApiDocument = {
         responses: created("The attachment", "Attachment"),
       },
     },
+    "/attachments": { get: { summary: "Every attachment in the book and the entry it's on, oldest first", parameters: [org, ...paging], responses: ok("Attachments", true) } },
     "/attachments/{id}": {
       get: {
         summary: "Download an attachment (?download for attachment disposition)",
@@ -389,6 +446,24 @@ export const openApiDocument = {
         responses: created("The tag", "Tag"),
       },
     },
+    "/tags/{id}": {
+      get: { summary: "One tag", parameters: [path("id")], responses: ok("The tag", false, "Tag") },
+      patch: {
+        summary: "Rename or recolor a tag",
+        parameters: [path("id"), idem],
+        requestBody: body({ name: { type: "string", maxLength: 50 }, color: orNull(str) }, []),
+        responses: ok("The tag as changed", false, "Tag"),
+      },
+      delete: { summary: "Delete a tag, taking it off every entry", parameters: [path("id"), idem], responses: ok("Deleted") },
+    },
+    "/journal-entries/{id}/tags": {
+      put: {
+        summary: "Set an entry's tags to exactly these",
+        parameters: [path("id"), idem],
+        requestBody: body({ tag_ids: { ...array(uuid), maxItems: 50 } }, ["tag_ids"]),
+        responses: ok("The entry", false, "JournalEntry"),
+      },
+    },
     "/rules": { get: { summary: "Rule groups with their rules", parameters: [org], responses: ok("Rule groups") } },
     "/rules/test": {
       post: {
@@ -408,7 +483,52 @@ export const openApiDocument = {
         responses: ok("Rows and what would change"),
       },
     },
-    "/budgets/{yearMonth}": { get: { summary: "A month's budget against spending", parameters: [path("yearMonth"), org], responses: ok("The month") } },
+    "/budgets/{yearMonth}": {
+      get: { summary: "A month's budget against spending", parameters: [path("yearMonth"), org], responses: ok("The month") },
+      patch: {
+        summary: "Change the budget of the categories sent; the others stay as they are",
+        parameters: [path("yearMonth"), idem],
+        requestBody: body(
+          {
+            organization_id: uuid,
+            categories: {
+              type: "array", minItems: 1, maxItems: 200,
+              items: {
+                type: "object",
+                properties: {
+                  account_id: { ...uuid, description: "An active expense account" },
+                  budgeted_amount: num,
+                  notes: orNull(str),
+                  rollover: { ...bool, description: "Carry what's left into the next month; for every month, not just this one" },
+                },
+                required: ["account_id"],
+              },
+            },
+          },
+          ["organization_id", "categories"],
+        ),
+        responses: ok("The month as changed"),
+      },
+    },
+    "/budgets/{yearMonth}/copy-previous": {
+      post: {
+        summary: "Copy the month before's budgets into this one, over any it has for the same categories",
+        parameters: [path("yearMonth"), idem],
+        requestBody: body({ organization_id: uuid }, ["organization_id"]),
+        responses: ok("The month as changed"),
+      },
+    },
+    "/budgets/{yearMonth}/move": {
+      post: {
+        summary: "Move budgeted money from one category to another",
+        parameters: [path("yearMonth"), idem],
+        requestBody: body(
+          { organization_id: uuid, from_account_id: uuid, to_account_id: uuid, amount: num },
+          ["organization_id", "from_account_id", "to_account_id", "amount"],
+        ),
+        responses: ok("The month as changed"),
+      },
+    },
     "/piggy-banks": {
       get: { summary: "Savings goals", parameters: [org], responses: ok("Goals") },
       post: {
@@ -431,17 +551,37 @@ export const openApiDocument = {
     },
     "/reports/{name}": {
       get: {
-        summary: "income-statement (start, end, tag_id?), balance-sheet (as_of), trial-balance (as_of), net-worth (as_of?, history?) or income-summary (start, end, tag_id?: income less expenses, not a statement of cash flows)",
+        summary:
+          "income-statement (start, end, tag_id?), income-statement-by-class, cash-flow-statement or sales-tax (start, end), balance-sheet or trial-balance (as_of), net-worth (as_of?, history?), ar-aging or ap-aging (as_of?), form-1099 (year) or income-summary (start, end, tag_id?: income less expenses, not a statement of cash flows)",
         parameters: [
-          path("name"),
+          {
+            ...path("name"),
+            schema: {
+              enum: [
+                "income-statement", "income-statement-by-class", "balance-sheet", "trial-balance", "cash-flow-statement", "net-worth",
+                "income-summary", "ar-aging", "ap-aging", "sales-tax", "form-1099",
+              ],
+            },
+          },
           org,
           q("start", date),
           q("end", date),
           q("as_of", date),
           q("tag_id", uuid),
           q("history", { type: "boolean" }),
+          q("year", { type: "integer" }),
         ],
         responses: ok("Report data"),
+      },
+    },
+    "/invoices/{id}/pdf": {
+      get: {
+        summary: "The invoice as a PDF. 422 unsupported_text if it has letters the PDF's font lacks (Korean, Chinese, Arabic…)",
+        parameters: [path("id")],
+        responses: {
+          "200": { description: "The file", content: { "application/pdf": { schema: { type: "string", format: "binary" } } } },
+          default: { description: "An error", content: { "application/json": { schema: ref("Error") } } },
+        },
       },
     },
     "/invoices": {
@@ -484,6 +624,112 @@ export const openApiDocument = {
       { name: str, description: orNull(str), income_account_id: uuid, sale_price: orNull(num), is_active: bool },
       ["name", "income_account_id"],
     ),
+    ...logPaths(
+      "/mileage-trips",
+      "MileageTrip",
+      "a business trip",
+      [],
+      {
+        trip_date: date, miles: num, rate: { ...num, description: "Per mile; the IRS standard rate for the day unless given" },
+        purpose: str, start_place: orNull(str), end_place: orNull(str), vehicle: orNull(str),
+      },
+      ["trip_date", "miles", "purpose"],
+    ),
+    "/estimates": {
+      get: { summary: "Estimates with their lines, newest first", parameters: [org, q("status"), q("customer_id", uuid), ...paging], responses: ok("Estimates", true, "Estimate") },
+      post: {
+        summary: "Make an estimate; posts nothing to the books",
+        parameters: [idem],
+        requestBody: body(
+          {
+            organization_id: uuid, customer_id: uuid, estimate_number: { type: "string", maxLength: 50 }, estimate_date: date, expiry_date: date,
+            tax_rate: { ...num, description: "Percent; ignored with tax_rate_ids" }, tax_rate_ids: array(uuid), lines: documentLines,
+          },
+          ["organization_id", "customer_id", "estimate_number", "estimate_date", "lines"],
+        ),
+        responses: created("The estimate's id"),
+      },
+    },
+    "/estimates/{id}": {
+      get: { summary: "One estimate", parameters: [path("id")], responses: ok("The estimate", false, "Estimate") },
+      patch: {
+        summary: "Accept, decline or reopen an estimate not yet invoiced",
+        parameters: [path("id"), idem],
+        requestBody: body({ status: { enum: ["open", "accepted", "declined"] } }, ["status"]),
+        responses: ok("The estimate as changed", false, "Estimate"),
+      },
+    },
+    "/estimates/{id}/invoice": {
+      post: {
+        summary: "Turn an estimate into an invoice, once",
+        parameters: [path("id"), idem],
+        requestBody: body({ invoice_number: { type: "string", maxLength: 50 }, invoice_date: date, due_date: date, class_id: uuid }, ["invoice_number", "invoice_date"]),
+        responses: created("The invoice's id and its journal entry's", "Created"),
+      },
+    },
+    "/credit-memos": {
+      get: { summary: "Credit memos with their lines, newest first", parameters: [org, q("customer_id", uuid), ...paging], responses: ok("Credit memos", true, "CreditMemo") },
+      post: {
+        summary: "Make and post a credit memo, applied to invoice_id if given",
+        parameters: [idem],
+        requestBody: body(
+          {
+            organization_id: uuid, customer_id: uuid, memo_number: { type: "string", maxLength: 50 }, memo_date: date, reason: str, invoice_id: uuid,
+            lines: {
+              type: "array", minItems: 1,
+              items: { type: "object", properties: { account_id: uuid, description: str, amount: num }, required: ["account_id", "amount"] },
+            },
+          },
+          ["organization_id", "customer_id", "memo_number", "memo_date", "lines"],
+        ),
+        responses: created("The credit memo", "CreditMemo"),
+      },
+    },
+    "/credit-memos/{id}": { get: { summary: "One credit memo", parameters: [path("id")], responses: ok("The credit memo", false, "CreditMemo") } },
+    "/credit-memos/{id}/apply": {
+      post: {
+        summary: "Apply the whole memo to one of the customer's invoices that owes at least that much",
+        parameters: [path("id"), idem],
+        requestBody: body({ invoice_id: uuid }, ["invoice_id"]),
+        responses: ok("The invoice and its status now"),
+      },
+    },
+    "/mileage-trips/book": {
+      post: {
+        summary: "Post one entry for a year's trips not yet booked",
+        parameters: [idem],
+        requestBody: body(
+          {
+            organization_id: uuid, year: { type: "integer" }, expense_account_id: uuid,
+            credit_account_id: { ...uuid, description: "Who paid: an equity account (the owner) or a liability" },
+          },
+          ["organization_id", "year", "expense_account_id", "credit_account_id"],
+        ),
+        responses: created("The entry", "TripsBooked"),
+      },
+    },
+    ...logPaths(
+      "/time-entries",
+      "TimeEntry",
+      "hours worked",
+      [q("customer_id", uuid), q("billable", bool)],
+      {
+        work_date: date, hours: num, customer_id: orNull(uuid), item_id: orNull(uuid), description: orNull(str),
+        billable: { ...bool, default: true }, rate: orNull(num),
+      },
+      ["work_date", "hours"],
+    ),
+    "/time-entries/invoice": {
+      post: {
+        summary: "Make one invoice for a customer's billable hours not yet invoiced; hours with no item, or no rate, are left out",
+        parameters: [idem],
+        requestBody: body(
+          { organization_id: uuid, customer_id: uuid, invoice_number: { type: "string", maxLength: 50 }, invoice_date: date, due_date: date },
+          ["organization_id", "customer_id", "invoice_number", "invoice_date"],
+        ),
+        responses: created("The invoice", "TimeInvoiced"),
+      },
+    },
     "/sales-tax-rates": {
       get: { summary: "Sales tax rates, for an invoice's tax_rate_ids", parameters: [org, q("q"), q("is_active", bool), ...paging], responses: ok("Rates", true, "SalesTaxRate") },
     },

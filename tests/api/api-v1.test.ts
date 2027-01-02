@@ -10,7 +10,7 @@ const { adminMock, rateLimitMock } = vi.hoisted(() => ({ adminMock: vi.fn(), rat
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: adminMock }));
 vi.mock("@/lib/auth/rate-limit", () => ({ checkRateLimit: rateLimitMock }));
 
-import { authenticate, mintUserJwt } from "@/lib/api/auth";
+import { ApiError, authenticate, mintUserJwt } from "@/lib/api/auth";
 import { hashToken, newToken, scopeFor } from "@/lib/api/tokens";
 import { apiRoute } from "@/lib/api/v1";
 import { POST as postEntry } from "@/app/api/v1/journal-entries/route";
@@ -120,6 +120,16 @@ describe("apiRoute", () => {
     expect(await res.json()).toEqual({ error: { code: "invalid_request", message: expect.stringContaining("organization_id") } });
     const okRes = await route(request("GET", `/x?organization_id=${ORG}`));
     expect(await okRes.json()).toEqual({ data: ORG });
+  });
+
+  it("frees the Idempotency-Key after a limit that will pass", async () => {
+    const db = admin(tokenRow(), { api_idempotency_keys: { insert: ok(null), update: ok(null), delete: ok(null) } });
+    const limited = apiRoute(async () => {
+      throw new ApiError(429, "rate_limited", "Later");
+    });
+    expect((await limited(request("POST", "/x", { a: 1 }, { "idempotency-key": "k9" }))).status).toBe(429);
+    expect(db.tables.api_idempotency_keys.delete).toHaveBeenCalled();
+    expect(db.tables.api_idempotency_keys.update).not.toHaveBeenCalled();
   });
 
   it("gives the first answer back for a repeated Idempotency-Key, and refuses one reused for another request", async () => {
@@ -449,7 +459,7 @@ describe("the OpenAPI document", () => {
   it("has every route, and no route that isn't there", () => {
     const root = path.join(process.cwd(), "app/api/v1");
     const routes = readdirSync(root, { recursive: true, encoding: "utf8" })
-      .filter((f) => path.basename(f) === "route.ts" && !f.startsWith("openapi.json"))
+      .filter((f) => path.basename(f) === "route.ts" && !f.startsWith("openapi.json") && !f.startsWith("plugins/["))
       .map((f) => "/" + path.dirname(f).split(path.sep).join("/").replace(/\[(\w+)\]/g, "{$1}"));
     expect(Object.keys(openApiDocument.paths).sort()).toEqual(routes.sort());
   });

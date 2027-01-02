@@ -111,3 +111,27 @@ export async function buildOrganizationSnapshot(
     ...Object.fromEntries(TABLES.map(({ key }, i) => [key, tables[i]])),
   };
 }
+
+const CHUNK_CHARS = 64 * 1024;
+
+// The snapshot as a file to download. Streamed, since Vercel refuses a
+// response over 4.5 MB sent whole.
+export function snapshotResponse(snapshot: Record<string, unknown>, orgId: string): Response {
+  const json = JSON.stringify(snapshot, null, 2);
+  let at = 0;
+  const chunks = new ReadableStream<string>({
+    pull(controller) {
+      if (at >= json.length) return controller.close();
+      controller.enqueue(json.slice(at, at + CHUNK_CHARS));
+      at += CHUNK_CHARS;
+    },
+  });
+  // The encoder puts back together a character cut in two between chunks.
+  return new Response(chunks.pipeThrough(new TextEncoderStream()), {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="foqb-backup-${orgId}.json"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}

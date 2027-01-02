@@ -6,31 +6,22 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { canWrite, getCurrentUserRole } from "@/lib/org/current";
-import { decryptToken, encryptToken } from "@/lib/crypto/token-encryption";
+import { encryptToken } from "@/lib/crypto/token-encryption";
 import { nextAccountNumbers } from "@/lib/org/account-numbering";
 import {
   bookWaitingPayments,
-  form1098,
+  listNotes,
   NOTE_COLUMNS,
+  noteForm1098,
   noteOpening,
   reopenNotePayments,
+  revealTin,
   setNoteOpening,
   toNote,
-  type Form1098,
+  type Form1098Report,
+  type NoteSummary,
 } from "./notes";
 import { scheduledBalance } from "./schedule";
-
-export interface NoteSummary {
-  id: string;
-  name: string;
-  borrowerName: string;
-  matchText: string;
-  annualRate: number;
-  paymentAmount: number;
-  escrowAmount: number;
-  balance: number;
-  borrowerTinLast4: string | null;
-}
 
 export interface NoteInput {
   name: string;
@@ -52,13 +43,6 @@ export interface NoteInput {
   // What was owed when the books take the note up; blank: the schedule's figure.
   balanceAsOf: string;
   balance: number | null;
-}
-
-export interface Form1098Report extends Form1098 {
-  note: string;
-  borrower: { name: string; address: string | null; tin: string | null };
-  lender: { name: string | null; address: string | null; tin: string | null };
-  propertyAddress: string | null;
 }
 
 type Result = { success: true; booked?: number; kept?: number } | { success: false; error: string };
@@ -92,15 +76,6 @@ function invalid(input: NoteInput): string | null {
 }
 
 const encryptTin = (tin: string) => (clean(tin) ? encryptToken(clean(tin)) : null);
-
-function revealTin(encrypted: string | null): string | null {
-  if (!encrypted) return null;
-  try {
-    return decryptToken(encrypted);
-  } catch {
-    return null;
-  }
-}
 
 // The note's terms as stored (taxpayer ids go separately: they're encrypted).
 function noteFields(input: NoteInput) {
@@ -145,34 +120,7 @@ const accountNames = (name: string) => ({
 
 export async function getNotes(organizationId: string): Promise<NoteSummary[] | null> {
   if (!(await allowed(organizationId))) return null;
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("mortgage_notes")
-    .select(`${NOTE_COLUMNS}, borrower_tin_encrypted`)
-    .eq("organization_id", organizationId)
-    .order("name");
-  const notes = data ?? [];
-  const balances = await Promise.all(
-    notes.map(async (n) => {
-      const { data: lines } = await supabase
-        .from("journal_lines")
-        .select("debit, credit, journal_entries!inner(status)")
-        .eq("account_id", n.note_account_id)
-        .eq("journal_entries.status", "posted");
-      return (lines ?? []).reduce((s, l) => s + Number(l.debit) - Number(l.credit), 0);
-    }),
-  );
-  return notes.map((n, i) => ({
-    id: n.id,
-    name: n.name,
-    borrowerName: n.borrower_name,
-    matchText: n.match_text,
-    annualRate: Number(n.annual_rate),
-    paymentAmount: Number(n.payment_amount),
-    escrowAmount: Number(n.escrow_amount),
-    balance: Math.round(balances[i] * 100) / 100,
-    borrowerTinLast4: revealTin(n.borrower_tin_encrypted)?.slice(-4) ?? null,
-  }));
+  return listNotes(await createClient(), organizationId);
 }
 
 // Adds the note with an account of its own for the balance owed, the
@@ -343,22 +291,5 @@ export async function deleteNote(organizationId: string, noteId: string): Promis
 
 export async function get1098(organizationId: string, noteId: string, year: number): Promise<Form1098Report | null> {
   if (!(await allowed(organizationId)) || !Number.isInteger(year) || year < 1900 || year > 2200) return null;
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("mortgage_notes")
-    .select(
-      `${NOTE_COLUMNS}, borrower_address, borrower_tin_encrypted, lender_name, lender_address, lender_tin_encrypted, property_address`,
-    )
-    .eq("id", noteId)
-    .eq("organization_id", organizationId)
-    .maybeSingle();
-  if (!data) return null;
-  const figures = await form1098(supabase, toNote(data), year);
-  return {
-    ...figures,
-    note: data.name,
-    borrower: { name: data.borrower_name, address: data.borrower_address, tin: revealTin(data.borrower_tin_encrypted) },
-    lender: { name: data.lender_name, address: data.lender_address, tin: revealTin(data.lender_tin_encrypted) },
-    propertyAddress: data.property_address,
-  };
+  return noteForm1098(await createClient(), organizationId, noteId, year);
 }

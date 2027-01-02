@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrgId } from "@/lib/org/current";
+import { setEntryTags } from "@/lib/tags";
 import type { ActionState } from "@/app/(dashboard)/actions";
 
 const COLOR = /^#[0-9a-f]{6}$/i;
@@ -80,22 +81,8 @@ export async function setEntryTagsAction(
     }
   }
 
-  const { data: current, error: readError } = await supabase.from("journal_entry_tags").select("tag_id").eq("journal_entry_id", entryId);
-  if (readError) return { error: readError.message };
-  const have = new Set((current ?? []).map((t) => t.tag_id as string));
-  const add = [...wanted].filter((id) => !have.has(id));
-  const remove = [...have].filter((id) => !wanted.has(id));
-
-  if (add.length > 0) {
-    const { error } = await supabase
-      .from("journal_entry_tags")
-      .insert(add.map((tag_id) => ({ organization_id: orgId, journal_entry_id: entryId, tag_id })));
-    if (error) return { error: error.message };
-  }
-  if (remove.length > 0) {
-    const { error } = await supabase.from("journal_entry_tags").delete().eq("journal_entry_id", entryId).in("tag_id", remove);
-    if (error) return { error: error.message };
-  }
+  const problem = await setEntryTags(supabase, orgId, entryId, [...wanted]);
+  if (problem) return { error: problem.message };
   revalidateTagged();
   return { error: null, tagIds: [...wanted] };
 }

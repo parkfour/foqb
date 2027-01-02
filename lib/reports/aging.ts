@@ -1,4 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { readAllRows } from "@/lib/supabase/read-all";
 
 export type AgingBucket = "current" | "1-30" | "31-60" | "61-90" | "90+";
 
@@ -66,44 +68,50 @@ function toAgingRows(documents: RawDocument[], asOf: string): AgingRow[] {
     .sort((a, b) => b.daysOverdue - a.daysOverdue);
 }
 
-export async function fetchArAging(orgId: string, asOf: string): Promise<AgingRow[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("invoices")
-    .select(
-      "id, number:invoice_number, date:invoice_date, due_date, tax_amount, party:customers(id, name), lines:invoice_lines(amount), payments:invoice_payments(amount)",
-    )
-    .eq("organization_id", orgId)
-    .in("status", ["open", "partial"])
-    .lte("invoice_date", asOf);
+export async function fetchArAging(orgId: string, asOf: string, client?: SupabaseClient): Promise<AgingRow[]> {
+  const supabase = client ?? (await createClient());
+  const data = await readAllRows<RawDocument>((from, to) =>
+    supabase
+      .from("invoices")
+      .select(
+        "id, number:invoice_number, date:invoice_date, due_date, tax_amount, party:customers(id, name), lines:invoice_lines(amount), payments:invoice_payments(amount)",
+      )
+      .eq("organization_id", orgId)
+      .in("status", ["open", "partial"])
+      .lte("invoice_date", asOf)
+      .order("id")
+      .range(from, to) as never,
+  );
 
-  if (error) throw error;
-  const credits = await fetchUnappliedCreditRows(orgId, asOf);
-  return [...toAgingRows((data as unknown as RawDocument[]) ?? [], asOf), ...credits].sort(
+  const credits = await fetchUnappliedCreditRows(supabase, orgId, asOf);
+  return [...toAgingRows(data, asOf), ...credits].sort(
     (a, b) => b.daysOverdue - a.daysOverdue,
   );
+}
+
+interface RawMemo {
+  id: string;
+  memo_number: string;
+  memo_date: string;
+  total: number;
+  party: { id: string; name: string } | null;
+  invoice_payments: { id: string }[];
 }
 
 // Credit memos not yet applied to an invoice already lower Accounts
 // Receivable, so they're in the aging too, as negative rows aged from the
 // memo's date. (An applied memo is a payment on its invoice.)
-async function fetchUnappliedCreditRows(orgId: string, asOf: string): Promise<AgingRow[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("credit_memos")
-    .select("id, memo_number, memo_date, total, party:customers(id, name), invoice_payments(id)")
-    .eq("organization_id", orgId)
-    .lte("memo_date", asOf);
-  if (error) throw error;
-  const memos = (data ?? []) as unknown as {
-    id: string;
-    memo_number: string;
-    memo_date: string;
-    total: number;
-    party: { id: string; name: string } | null;
-    invoice_payments: { id: string }[];
-  }[];
-  return memos
+async function fetchUnappliedCreditRows(supabase: SupabaseClient, orgId: string, asOf: string): Promise<AgingRow[]> {
+  const data = await readAllRows<RawMemo>((from, to) =>
+    supabase
+      .from("credit_memos")
+      .select("id, memo_number, memo_date, total, party:customers(id, name), invoice_payments(id)")
+      .eq("organization_id", orgId)
+      .lte("memo_date", asOf)
+      .order("id")
+      .range(from, to) as never,
+  );
+  return data
     .filter((m) => m.invoice_payments.length === 0 && Number(m.total) > 0)
     .map((m) => {
       const daysOverdue = daysBetween(asOf, m.memo_date);
@@ -121,19 +129,22 @@ async function fetchUnappliedCreditRows(orgId: string, asOf: string): Promise<Ag
     });
 }
 
-export async function fetchApAging(orgId: string, asOf: string): Promise<AgingRow[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("bills")
-    .select(
-      "id, number:bill_number, date:bill_date, due_date, party:vendors(id, name), lines:bill_lines(amount), payments:bill_payments(amount)",
-    )
-    .eq("organization_id", orgId)
-    .in("status", ["open", "partial"])
-    .lte("bill_date", asOf);
+export async function fetchApAging(orgId: string, asOf: string, client?: SupabaseClient): Promise<AgingRow[]> {
+  const supabase = client ?? (await createClient());
+  const data = await readAllRows<RawDocument>((from, to) =>
+    supabase
+      .from("bills")
+      .select(
+        "id, number:bill_number, date:bill_date, due_date, party:vendors(id, name), lines:bill_lines(amount), payments:bill_payments(amount)",
+      )
+      .eq("organization_id", orgId)
+      .in("status", ["open", "partial"])
+      .lte("bill_date", asOf)
+      .order("id")
+      .range(from, to) as never,
+  );
 
-  if (error) throw error;
-  return toAgingRows((data as unknown as RawDocument[]) ?? [], asOf);
+  return toAgingRows(data, asOf);
 }
 
 export interface PartyDocumentRow {

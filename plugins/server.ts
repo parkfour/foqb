@@ -9,6 +9,7 @@ import { emailInvoicesServer } from "./email-invoices/server";
 import { securityPricesServer } from "./security-prices/server";
 import { propertyValuesServer } from "./property-values/server";
 import { euVatServer } from "./eu-vat/server";
+import { stripePaymentsServer } from "./stripe-payments/server";
 import { localServerParts } from "./local-server.generated";
 
 // The server-only parts of the plugins in plugins/index.ts, by plugin id.
@@ -21,5 +22,6 @@ export const serverPluginParts: Record<string, ServerPluginParts> = {
   "security-prices": securityPricesServer,
   "property-values": propertyValuesServer,
   "eu-vat": euVatServer,
+  "stripe-payments": stripePaymentsServer,
   ...localServerParts,
 };

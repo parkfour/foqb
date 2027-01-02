@@ -1,4 +1,6 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { readAllRows } from "@/lib/supabase/read-all";
 
 export interface ByClassRow {
   account_id: string;
@@ -31,12 +33,21 @@ export function pivotByClass(rows: ByClassRow[], classes: { id: string; name: st
   return { columns, rows: [...byAccount.values()] };
 }
 
-export async function fetchIncomeStatementByClass(orgId: string, start: string, end: string): Promise<ByClassTable> {
-  const supabase = await createClient();
-  const [{ data, error }, { data: classes }] = await Promise.all([
-    supabase.rpc("get_income_statement_by_class", { p_org_id: orgId, p_start_date: start, p_end_date: end }),
+export async function fetchIncomeStatementByClass(orgId: string, start: string, end: string, client?: SupabaseClient): Promise<ByClassTable> {
+  const supabase = client ?? (await createClient());
+  const [rows, { data: classes, error }] = await Promise.all([
+    // A row per account and class. Income first, as the function has it.
+    readAllRows<ByClassRow>((from, to) =>
+      supabase
+        .rpc("get_income_statement_by_class", { p_org_id: orgId, p_start_date: start, p_end_date: end })
+        .order("type")
+        .order("account_number")
+        .order("account_id")
+        .order("class_id")
+        .range(from, to) as never,
+    ),
     supabase.from("classes").select("id, name").eq("organization_id", orgId).order("name"),
   ]);
   if (error) throw error;
-  return pivotByClass((data ?? []) as ByClassRow[], (classes ?? []) as { id: string; name: string }[]);
+  return pivotByClass(rows, (classes ?? []) as { id: string; name: string }[]);
 }

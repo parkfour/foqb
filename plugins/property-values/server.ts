@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ServerPluginParts } from "@/lib/plugins/types";
+import { snakeCase } from "@/lib/api/v1";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getOrgEnabledPluginIds, getPluginSettings } from "@/lib/plugins/settings";
 import { getPluginData, setPluginData } from "@/lib/plugins/data";
@@ -305,5 +306,26 @@ export async function updatePropertyValues(): Promise<{ updated: number; missed:
 }
 
 export const propertyValuesServer: ServerPluginParts = {
+  // ./view imports this file, so it's loaded when asked.
+  api: [
+    {
+      method: "GET",
+      path: "values",
+      summary: "The book's real estate (and, for owners and accountants, its mortgage notes' collateral) with the latest estimates",
+      run: async ({ supabase, organizationId, role }) => {
+        const { rows, source, refreshedAt } = await (await import("./view")).valuesView(supabase, createAdminClient(), organizationId, role !== "viewer");
+        return { data: snakeCase({ source, refreshedAt, rows }) };
+      },
+    },
+    {
+      method: "POST",
+      path: "refresh",
+      summary: "Ask the book's sources for new estimates; at most once every few minutes (refreshed is false sooner)",
+      run: async ({ organizationId }) => {
+        const done = await (await import("./view")).refreshBook(createAdminClient(), organizationId);
+        return { data: { refreshed: !!done, updated: done?.updated ?? 0, missed: done?.missed ?? 0 } };
+      },
+    },
+  ],
   jobs: [{ name: "property-values", minIntervalSeconds: PROPERTY_VALUE_INTERVAL_SECONDS, run: updatePropertyValues }],
 };

@@ -5,7 +5,7 @@ self-hosted instance is covered in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
 ## Unreleased
 
-Upgrading applies migrations 106 and 107.
+Upgrading applies migrations 106 to 108.
 
 - **A receipt stays with its transaction.** Changing the category of a
   categorized bank transaction, or re-opening it and categorizing it again,
@@ -20,11 +20,29 @@ Upgrading applies migrations 106 and 107.
   vendors and items; invoice and bill payments and voiding; and who a token
   belongs to; account balances and what was posted to an account. A book with
   no Plaid or SimpleFIN can have its bank transactions sent in by a script.
+  Mileage trips and hours worked, with booking and invoicing them. Estimates
+  and credit memos. Aging, sales tax, by-class, cash flow and 1099 reports.
+  Changing budgets and tags. An invoice's PDF.
+  A book's backup file (owners only) and the list of its attachments.
+- **Plugins can add API endpoints**, at `/api/v1/plugins/<plugin id>/…`, for
+  books they're on in (docs/PLUGINS.md); `GET /api/v1/plugins` lists them.
+  The first: a Stripe payment link for an invoice, emailing an invoice,
+  mortgage notes and their 1098 figures, property values, and the EU VAT
+  summary.
   Its OpenAPI description now says what each record holds. A
   report on a book that isn't yours now answers 403 instead of 400.
 - A bank account that's no longer linked kept its bank's last balance, and
   the next sync of another bank could change its opening balance to cancel out
   a statement imported since. It now stays as it was.
+- Two people booking the same year's mileage, or invoicing the same
+  customer's hours, at the same moment could each book all of it. The second
+  is now refused. Booking more than a couple hundred trips at once could post
+  the entry but leave the trips marked as not booked; that's fixed too.
+- A Site Admin couldn't delete a book that had an estimate, a credit memo,
+  hours with a customer, a sales tax rate with its own account, Stripe set up,
+  an investment trade or a recurring journal entry.
+- Aging, sales tax and 1099 reports counted only the first 1,000 invoices,
+  bills or payments; a book with more had totals that were too low.
 - **Paying an invoice or bill from an account in another currency is
   refused.** Matching a EUR 100 bank transaction to a $100 invoice marked it
   paid, but moved receivables by the converted amount. This didn't affect

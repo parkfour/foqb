@@ -106,6 +106,7 @@ service-role client, outgoing requests). Two places for that:
 | `invoiceChecks` | asked before every invoice is saved, by every path; a message refuses it | only in books it's on in |
 | `mailer` | sends mail as the book (`ready`, `send`); FOQB and other plugins use it through `sendBookMail` | only in books it's on in |
 | `bankFeed` | a bank feed FOQB doesn't build in: `{ name, minIntervalSeconds, fetch(orgId) }` | only in books it's on in |
+| `api` | [endpoints](#api-endpoints) at `/api/v1/plugins/<plugin id>/…` | only in books it's on in |
 | `salesTaxLookup` | `{ name, rates(address) }`: rates for an address, offered under Settings → Sales tax | only in books it's on in |
 
 "Only in books it's on in" means the site's switch, the book's, and any
@@ -125,6 +126,57 @@ already has, books the rest through the categorizers and the book's rules
 like any feed, records the balances, and pairs transfers. It runs as a job
 named `<plugin id>-bank-feed`, and only where the book allows connecting
 banks.
+
+### API endpoints
+
+`api` in the server parts adds endpoints to FOQB's [API](API.md):
+
+```ts
+// plugins/hello/server.ts
+import { ApiError } from "@/lib/api/auth";
+import { badRequest, isUuid } from "@/lib/api/v1";
+import type { ServerPluginParts } from "@/lib/plugins/types";
+
+export const helloServer: ServerPluginParts = {
+  api: [
+    {
+      method: "POST",
+      path: "customers/{id}/greet", // /api/v1/plugins/hello/customers/{id}/greet
+      summary: "Greet a customer",
+      access: "writer",
+      body: { greeting: { type: "string" } },
+      run: async ({ supabase, organizationId, params, json }) => {
+        if (!isUuid(params.id)) throw badRequest("Not a customer id");
+        const { data } = await supabase.from("customers").select("name")
+          .eq("id", params.id).eq("organization_id", organizationId).maybeSingle();
+        if (!data) throw new ApiError(404, "not_found", "Customer not found");
+        const { greeting } = await json();
+        return { data: { text: `${greeting ?? "Hello"}, ${data.name}` } };
+      },
+    },
+  ],
+};
+```
+
+Before `run`, FOQB has checked the token, its scope (reading for a GET,
+writing otherwise) and rate limit, that the book (`organization_id`, which
+every request needs) is the caller's, that the plugin is on in it, and
+`access`: `member`, `writer` (owners and accountants) or `owner`. Unset,
+it's members for a GET and writers for the rest. An `Idempotency-Key` works
+as it does elsewhere.
+
+- `supabase` is the database as the caller, so row-level security applies.
+  If you need the service role (to read a saved key), check first that
+  what the request names is in the book.
+- Check everything in `query`, `json` and `params`; the schemas in `query`
+  and `body` only describe the endpoint.
+- Throw an `ApiError` to refuse. Anything else thrown is logged and
+  answered as a 500 that says nothing more.
+- A server action assumes a browser's session, so an endpoint can't call
+  one: put what they share in a file of its own that takes the client.
+- Endpoints are in `/api/v1/openapi.json`, which anyone can read, except a
+  [private plugin's](#private-plugins): those show only in
+  `GET /api/v1/plugins`, to members of a book it's on in.
 
 ### Plugins that need acknowledging
 

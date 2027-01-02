@@ -13,10 +13,9 @@ import {
   getNoteForEdit,
   getNotes,
   updateNote,
-  type Form1098Report,
   type NoteInput,
-  type NoteSummary,
 } from "./actions";
+import type { Form1098Report, NoteSummary } from "./notes";
 import { levelPayment } from "./schedule";
 import { useMoney } from "@/components/providers/book-currency-provider";
 

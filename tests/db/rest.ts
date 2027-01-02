@@ -7,10 +7,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 const base64url = (value: string | Buffer) => Buffer.from(value).toString("base64url");
 
 // A token PostgREST accepts for this user, as Supabase Auth would issue.
-function signedToken(userId: string): string {
+function signedToken(userId: string, role = "authenticated"): string {
   const header = base64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const payload = base64url(
-    JSON.stringify({ sub: userId, role: "authenticated", aal: "aal1", exp: Math.floor(Date.now() / 1000) + 3600 }),
+    JSON.stringify({ sub: userId, role, aal: "aal1", exp: Math.floor(Date.now() / 1000) + 3600 }),
   );
   const signature = createHmac("sha256", inject("jwtSecret")).update(`${header}.${payload}`).digest();
   return `${header}.${payload}.${base64url(signature)}`;
@@ -23,6 +23,13 @@ function signedToken(userId: string): string {
 export function restClientAs(userId: string): SupabaseClient {
   return new PostgrestClient(inject("restUrl"), {
     headers: { Authorization: `Bearer ${signedToken(userId)}` },
+  }) as unknown as SupabaseClient;
+}
+
+// The service role, which skips RLS: what createAdminClient gives app code.
+export function restClientAsService(): SupabaseClient {
+  return new PostgrestClient(inject("restUrl"), {
+    headers: { Authorization: `Bearer ${signedToken("00000000-0000-0000-0000-000000000000", "service_role")}` },
   }) as unknown as SupabaseClient;
 }
 

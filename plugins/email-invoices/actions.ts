@@ -9,9 +9,9 @@ import { canWrite, getCurrentUserRole } from "@/lib/org/current";
 import { checkRateLimit } from "@/lib/auth/rate-limit";
 import { encryptToken } from "@/lib/crypto/token-encryption";
 import { isEmailAddress, loadMailServer as loadBookMailServer, sendMail } from "./mailer";
+import { failure, mailProblem, organizationName, sendInvoice } from "./send";
 
 // Per organization, per hour.
-const SEND_LIMIT = 50;
 const TEST_LIMIT = 5;
 // Under the server-action body limit set in next.config.ts.
 const MAX_PDF_BYTES = 3.5 * 1024 * 1024;
@@ -35,11 +35,6 @@ export interface InvoiceEmailStatus {
   canSend: boolean;
   configured: boolean;
   lastSent: { to: string; at: string } | null;
-}
-
-function failure(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
-  return message.slice(0, 300);
 }
 
 // What the Settings section shows. The password never leaves the server.
@@ -124,12 +119,6 @@ export async function removeMailServer(organizationId: string): Promise<ActionRe
 // Callers check the user's role first.
 const loadMailServer = (organizationId: string) => loadBookMailServer(createAdminClient(), organizationId);
 
-async function organizationName(organizationId: string): Promise<string> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("organizations").select("name").eq("id", organizationId).maybeSingle();
-  return (data?.name as string | undefined) ?? "FOQB";
-}
-
 // Sends a test message to the signed-in owner.
 export async function sendTestEmail(organizationId: string): Promise<ActionResult> {
   if ((await getCurrentUserRole(organizationId)) !== "owner") return { error: "Only an owner can test email." };
@@ -145,7 +134,7 @@ export async function sendTestEmail(organizationId: string): Promise<ActionResul
   try {
     const server = await loadMailServer(organizationId);
     if (!server) return { error: "Save the mail server first." };
-    const name = await organizationName(organizationId);
+    const name = await organizationName(supabase, organizationId);
     await sendMail(server, {
       fromName: name,
       to: user.email,
@@ -191,14 +180,15 @@ export async function getInvoiceEmailStatus(invoiceId: string): Promise<InvoiceE
 // only supplies the recipient, the wording and the PDF it rendered.
 export async function sendInvoiceEmail(formData: FormData): Promise<ActionResult> {
   const invoiceId = String(formData.get("invoiceId") ?? "");
-  const to = String(formData.get("to") ?? "").trim();
-  const subject = String(formData.get("subject") ?? "").trim();
-  const message = String(formData.get("message") ?? "");
+  const mail = {
+    to: String(formData.get("to") ?? "").trim(),
+    subject: String(formData.get("subject") ?? "").trim(),
+    message: String(formData.get("message") ?? ""),
+  };
   const pdf = formData.get("pdf");
 
-  if (!isEmailAddress(to)) return { error: "Enter the recipient's email address." };
-  if (!subject || subject.length > 200 || /[\r\n]/.test(subject)) return { error: "Enter a subject (one line)." };
-  if (message.length > 10_000) return { error: "The message is too long." };
+  const problem = mailProblem(mail);
+  if (problem) return { error: problem };
   if (!(pdf instanceof File) || pdf.size === 0 || pdf.size > MAX_PDF_BYTES) {
     return { error: "The invoice PDF is missing or too large." };
   }
@@ -214,30 +204,13 @@ export async function sendInvoiceEmail(formData: FormData): Promise<ActionResult
   if (!invoice) return { error: "Invoice not found." };
   const organizationId = invoice.organization_id as string;
   if (!canWrite(await getCurrentUserRole(organizationId))) return { error: "You can't send invoices in this organization." };
-  if (invoice.status === "void") return { error: "This invoice is void." };
 
-  if (!(await checkRateLimit("invoice-email", organizationId, SEND_LIMIT, 3600))) {
-    return { error: "This organization has sent too many emails this hour; try again later." };
-  }
-
-  try {
-    const server = await loadMailServer(organizationId);
-    if (!server) return { error: "Email isn't set up for this organization. An owner can set it up in Settings." };
-    await sendMail(server, {
-      fromName: await organizationName(organizationId),
-      to,
-      subject,
-      text: message,
-      attachment: { filename: `Invoice-${invoice.invoice_number as string}.pdf`, content },
-    });
-  } catch (err) {
-    return { error: `Couldn't send: ${failure(err)}` };
-  }
-
-  const { error: logError } = await supabase
-    .from("invoice_emails")
-    .insert({ organization_id: organizationId, invoice_id: invoiceId, sent_to: to, subject });
-  if (logError) console.error("Sent an invoice email but couldn't record it", logError);
-
-  return { ok: true, message: `Sent to ${to}.` };
+  const refused = await sendInvoice(
+    supabase,
+    createAdminClient(),
+    { id: invoice.id as string, organizationId, number: invoice.invoice_number as string, status: invoice.status as string },
+    mail,
+    async () => content,
+  );
+  return refused ? { error: refused.error } : { ok: true, message: `Sent to ${mail.to}.` };
 }

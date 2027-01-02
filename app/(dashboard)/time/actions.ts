@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrgId } from "@/lib/org/current";
-import { createInvoice } from "@/lib/ar/create-invoice";
-import { isUnbilled, timeInvoiceLines, type UnbilledEntry } from "@/lib/ar/time";
+import { invoiceUnbilledTime } from "@/lib/ar/invoice-time";
 
 type State = { error: string | null };
 
@@ -46,8 +45,6 @@ export async function deleteTimeEntry(formData: FormData): Promise<void> {
 }
 
 // One invoice for a customer's unbilled billable hours.
-// ponytail: no claim before posting, so two people invoicing the same
-// customer at once could both bill the hours; a claim column if that happens.
 export async function invoiceTime(_prev: State, formData: FormData): Promise<State> {
   const orgId = await getCurrentOrgId();
   const customerId = formData.get("customerId") as string;
@@ -60,26 +57,8 @@ export async function invoiceTime(_prev: State, formData: FormData): Promise<Sta
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { data, error } = await supabase
-    .from("time_entries")
-    .select("id, work_date, hours, description, rate, item_id, items(name, income_account_id, sale_price), invoices(status)")
-    .eq("organization_id", orgId)
-    .eq("customer_id", customerId)
-    .eq("billable", true)
-    .order("work_date");
-  if (error) return { error: error.message };
-
-  const { lines, billed } = timeInvoiceLines(((data ?? []) as unknown as UnbilledEntry[]).filter(isUnbilled));
-  if (lines.length === 0) return { error: "No unbilled hours with an item and a rate" };
-
-  const result = await createInvoice(
-    supabase,
-    { organization_id: orgId, customer_id: customerId, invoice_number: invoiceNumber, invoice_date: invoiceDate, due_date: null, tax_rate: 0, lines },
-    user?.id ?? null,
-  );
+  const result = await invoiceUnbilledTime(supabase, user?.id ?? null, { organizationId: orgId, customerId, invoiceNumber, invoiceDate, dueDate: null });
   if ("error" in result) return { error: result.error };
-
-  await supabase.from("time_entries").update({ invoice_id: result.id }).in("id", billed);
   revalidatePath("/time");
   revalidatePath("/customers/invoices");
   return { error: null };

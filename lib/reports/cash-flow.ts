@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { fetchTrialBalance, type TrialBalanceRow } from "@/lib/reports";
 import { addDays } from "@/lib/time/book-time";
@@ -99,11 +100,11 @@ export function buildCashFlowStatement(
   return statement;
 }
 
-export async function fetchCashFlowStatement(orgId: string, start: string, end: string): Promise<CashFlowStatement> {
-  const supabase = await createClient();
+export async function fetchCashFlowStatement(orgId: string, start: string, end: string, client?: SupabaseClient): Promise<CashFlowStatement> {
+  const supabase = client ?? (await createClient());
   const [before, after, fed, fixed] = await Promise.all([
-    fetchTrialBalance(orgId, addDays(start, -1)),
-    fetchTrialBalance(orgId, end),
+    fetchTrialBalance(orgId, addDays(start, -1), supabase),
+    fetchTrialBalance(orgId, end, supabase),
     supabase.from("accounts").select("id").eq("organization_id", orgId).eq("has_bank_feed", true),
     supabase.from("fixed_assets").select("asset_account_id").eq("organization_id", orgId),
   ]);

@@ -135,7 +135,7 @@ async function idempotent(
 ): Promise<NextResponse> {
   if (key.length > 255) throw badRequest("Idempotency-Key is at most 255 characters");
   const admin = createAdminClient();
-  const requestHash = createHash("sha256").update(`${req.method} ${req.nextUrl.pathname}\n${rawBody}`).digest("hex");
+  const requestHash = createHash("sha256").update(`${req.method} ${req.nextUrl.pathname}${req.nextUrl.search}\n${rawBody}`).digest("hex");
   const { error: claimError } = await admin.from("api_idempotency_keys").insert({
     user_id: userId,
     key,
@@ -158,7 +158,7 @@ async function idempotent(
     return NextResponse.json(seen.response, { status: seen.status, headers: { "Idempotent-Replayed": "true" } });
   }
 
-  // After a crash or a 5xx, let it be tried again.
+  // After a crash, a 5xx or a limit that will pass, let it be tried again.
   const release = () => admin.from("api_idempotency_keys").delete().eq("user_id", userId).eq("key", key);
   let response: NextResponse;
   try {
@@ -167,7 +167,7 @@ async function idempotent(
     await release();
     throw e;
   }
-  if (response.status >= 500) {
+  if (response.status >= 500 || response.status === 429) {
     await release();
     return response;
   }
@@ -187,4 +187,12 @@ export function listResult(rows: unknown[] | null, count: number | null, page: {
 export function required<T>(value: T | null | undefined, message: string): T {
   if (value === null || value === undefined || value === "") throw badRequest(message);
   return value;
+}
+
+// { invoiceId } as { invoice_id }, all the way down. Ids used as keys have
+// no capitals, so they stay as they are.
+export function snakeCase(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(snakeCase);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), snakeCase(v)]));
 }

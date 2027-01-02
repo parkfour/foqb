@@ -7,9 +7,9 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canWrite, getCurrentUserRole } from "@/lib/org/current";
-import { decryptToken, encryptToken } from "@/lib/crypto/token-encryption";
-import { getBookCurrency } from "@/lib/org/book-currency";
-import { createPaymentLink, deactivatePaymentLink, isStripeSecretKey } from "./stripe";
+import { encryptToken } from "@/lib/crypto/token-encryption";
+import { makeInvoiceLink, readInvoiceLink, type InvoiceLink } from "./links";
+import { isStripeSecretKey } from "./stripe";
 
 export type ActionResult = { error: string } | { ok: true; message?: string };
 
@@ -104,96 +104,24 @@ export async function removeStripeSettings(organizationId: string): Promise<Acti
 
 export interface InvoiceLinkStatus {
   canCreate: boolean;
-  link: { url: string; amount: number; status: string } | null;
+  link: InvoiceLink | null;
 }
 
 export async function getInvoiceLinkStatus(invoiceId: string): Promise<InvoiceLinkStatus> {
   const supabase = await createClient();
   const { data: invoice } = await supabase.from("invoices").select("organization_id").eq("id", invoiceId).maybeSingle();
   if (!invoice) return { canCreate: false, link: null };
-  const [role, { data: settings }, { data: link }] = await Promise.all([
-    getCurrentUserRole(invoice.organization_id as string),
-    createAdminClient()
-      .from("organization_stripe_settings")
-      .select("organization_id")
-      .eq("organization_id", invoice.organization_id)
-      .maybeSingle(),
-    supabase
-      .from("invoice_payment_links")
-      .select("url, amount, status")
-      .eq("invoice_id", invoiceId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ]);
-  return {
-    canCreate: canWrite(role) && !!settings,
-    link: link ? { url: link.url as string, amount: Number(link.amount), status: link.status as string } : null,
-  };
+  const orgId = invoice.organization_id as string;
+  const [role, { isSetUp, link }] = await Promise.all([getCurrentUserRole(orgId), readInvoiceLink(supabase, createAdminClient(), orgId, invoiceId)]);
+  return { canCreate: canWrite(role) && isSetUp, link };
 }
 
-// A link for what's still owed on the invoice. An open one for the same
-// amount is reused; one for an old amount is closed and replaced.
 export async function createInvoicePaymentLink(invoiceId: string): Promise<ActionResult & { url?: string }> {
   const supabase = await createClient();
-  const { data: invoice } = await supabase
-    .from("invoices")
-    .select("id, organization_id, invoice_number, status, tax_amount, invoice_lines(amount), invoice_payments(amount)")
-    .eq("id", invoiceId)
-    .maybeSingle();
+  const { data: invoice } = await supabase.from("invoices").select("organization_id").eq("id", invoiceId).maybeSingle();
   if (!invoice) return { error: "Invoice not found" };
   const orgId = invoice.organization_id as string;
   if (!canWrite(await getCurrentUserRole(orgId))) return { error: "Only an owner or accountant can make payment links" };
-  if (invoice.status === "paid" || invoice.status === "void") return { error: `The invoice is ${invoice.status}` };
-
-  const sum = (rows: { amount: number | string }[] | null) => (rows ?? []).reduce((s, r) => s + Number(r.amount), 0);
-  const remaining =
-    Math.round((sum(invoice.invoice_lines) + Number(invoice.tax_amount) - sum(invoice.invoice_payments)) * 100) / 100;
-  if (remaining <= 0) return { error: "Nothing is owed on this invoice" };
-
-  const admin = createAdminClient();
-  const { data: settings } = await admin
-    .from("organization_stripe_settings")
-    .select("secret_key")
-    .eq("organization_id", orgId)
-    .maybeSingle();
-  if (!settings) return { error: "Stripe isn't set up for this book (Settings → Stripe)" };
-
-  const { data: open } = await admin
-    .from("invoice_payment_links")
-    .select("url, amount, stripe_payment_link_id")
-    .eq("invoice_id", invoiceId)
-    .eq("status", "open");
-  const same = (open ?? []).find((l) => Number(l.amount) === remaining);
-  if (same) return { ok: true, url: same.url as string };
-
-  const secretKey = decryptToken(settings.secret_key as string);
-  // Best-effort: a link left on at Stripe is still recorded once paid.
-  for (const stale of open ?? []) {
-    await deactivatePaymentLink(secretKey, stale.stripe_payment_link_id as string).catch(() => {});
-  }
-
-  try {
-    const currency = await getBookCurrency(orgId);
-    const link = await createPaymentLink(secretKey, {
-      name: `Invoice ${invoice.invoice_number}`,
-      amount: remaining,
-      currency,
-      invoiceId,
-    });
-    if ((open ?? []).length > 0) {
-      await admin.from("invoice_payment_links").update({ status: "closed" }).eq("invoice_id", invoiceId).eq("status", "open");
-    }
-    const { error } = await admin.from("invoice_payment_links").insert({
-      organization_id: orgId,
-      invoice_id: invoiceId,
-      stripe_payment_link_id: link.id,
-      url: link.url,
-      amount: remaining,
-    });
-    if (error) return { error: "Stripe made the link, but it couldn't be saved" };
-    return { ok: true, url: link.url };
-  } catch (err) {
-    return { error: err instanceof Error ? err.message.slice(0, 300) : "Couldn't reach Stripe" };
-  }
+  const made = await makeInvoiceLink(supabase, createAdminClient(), orgId, invoiceId);
+  return "error" in made ? { error: made.error } : { ok: true, url: made.url };
 }

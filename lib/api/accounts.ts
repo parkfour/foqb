@@ -1,3 +1,5 @@
+import type { ApiCaller } from "@/lib/api/auth";
+import type { MemberRole } from "@/lib/org/current";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/api/auth";
 import { badRequest, forbidden, fromDatabase, isUuid } from "@/lib/api/v1";
@@ -10,6 +12,13 @@ export const ACCOUNT_COLUMNS = "id, account_number, name, type, currency, is_act
 interface AccountRow {
   id: string;
   organization_id?: string;
+}
+
+// The caller's role in a book, or null if they aren't in it.
+export async function roleInBook({ supabase, userId }: Pick<ApiCaller, "supabase" | "userId">, orgId: string): Promise<MemberRole | null> {
+  const { data, error } = await supabase.from("organization_members").select("role").eq("organization_id", orgId).eq("user_id", userId).maybeSingle();
+  if (error) throw fromDatabase(error);
+  return (data?.role as MemberRole | undefined) ?? null;
 }
 
 // Today in the book's timezone. 403 for a book that isn't theirs.

@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { badRequest, isDate, snakeCase } from "@/lib/api/v1";
 import { getPluginData } from "@/lib/plugins/data";
 import type { InvoiceCheckInput, ServerPluginParts } from "@/lib/plugins/types";
 import type { ReverseChargeCustomers, VatSettings } from "./actions";
+import { vatReport } from "./report";
 
 const PLUGIN = "eu-vat";
 
@@ -32,6 +34,19 @@ const reverseChargeOf = async (admin: SupabaseClient, orgId: string) =>
   (await getPluginData<ReverseChargeCustomers>(admin, orgId, PLUGIN, "reverse-charge")) ?? {};
 
 export const euVatServer: ServerPluginParts = {
+  api: [
+    {
+      method: "GET",
+      path: "summary",
+      summary: "A period's VAT: charged by rate, paid on purchases, and due",
+      query: { start: { type: "string", format: "date" }, end: { type: "string", format: "date" } },
+      run: async ({ supabase, organizationId, query }) => {
+        const [start, end] = [query("start"), query("end")];
+        if (!isDate(start) || !isDate(end)) throw badRequest("start and end are dates, YYYY-MM-DD");
+        return { data: snakeCase(await vatReport(supabase, organizationId, start, end)) };
+      },
+    },
+  ],
   invoiceNotes: async (admin, invoice) =>
     vatNotes(
       await getPluginData<VatSettings>(admin, invoice.organizationId, PLUGIN, "settings"),
